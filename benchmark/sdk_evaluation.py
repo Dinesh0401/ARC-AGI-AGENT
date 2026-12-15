@@ -61,11 +61,13 @@ def valid_sdk_action(action, obs):
     return 0 <= x < w and 0 <= y < h
 
 
-def run_sdk_game(agent, env, encode_action, budget):
+def run_sdk_game(agent, env, encode_action, budget, capture_replay=False):
     if budget < 1:
         raise ValueError("budget must be positive")
     obs = normalize_observation(env.reset())
     agent.on_episode_start()
+    from analysis.episode_replay import EpisodeReplay
+    replay = EpisodeReplay(obs) if capture_replay else None
     frames = [obs]
     actions = []
     visits = Counter({observation_key(obs): 1})
@@ -84,7 +86,8 @@ def run_sdk_game(agent, env, encode_action, budget):
         encoded, data = encode_action(action)
         nxt = normalize_observation(env.step(encoded, data=data))
         reward = float(nxt.get("reward", 0))
-        agent.record_step(obs, action, reward, nxt["status"], frame=nxt["frame"])
+        agent.record_step(obs, action, reward, nxt["status"], frame=nxt["frame"],
+                          info={"levels_completed": nxt.get("levels_completed")})
         before_key, after_key = observation_key(obs), observation_key(nxt)
         visits[after_key] += 1
         stable_before, stable_after = final_key(obs), final_key(nxt)
@@ -93,18 +96,23 @@ def run_sdk_game(agent, env, encode_action, budget):
                             "new_state": visits[after_key] == 1,
                             "final_frame_changed": stable_before != stable_after,
                             "levels_completed": nxt.get("levels_completed")})
+        if replay is not None:
+            replay.append(action,nxt)
         actions.append(action)
         obs = nxt
         frames.append(obs)
     if obs["status"] in ("WIN", "GAME_OVER"):
         termination = "sdk_terminal"
     agent.on_episode_end()
-    return {"status": obs["status"], "steps": len(actions), "actions": actions,
+    result = {"status": obs["status"], "steps": len(actions), "actions": actions,
             "termination": termination, "sdk_win": obs["status"] == "WIN",
             "unique_observations": len(visits), "changed_steps": sum(t["changed"] for t in transitions),
             "levels_completed": obs.get("levels_completed"), "transitions": transitions,
             "unique_final_frames": len(final_visits),
             "final_frame_changed_steps": sum(t["final_frame_changed"] for t in transitions)}
+    if replay is not None:
+        result["replay"] = replay.export()
+    return result
 
 
 def main():
@@ -114,8 +122,9 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--repeat-seed", type=int, action="append", default=[])
     parser.add_argument("--adaptive", action="store_true")
-    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded", "progressive", "effect_guided"])
+    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded", "progressive", "effect_guided", "progress_guided"])
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--replay-output",type=Path)
     args = parser.parse_args()
     try:
         import arc_agi
@@ -128,6 +137,7 @@ def main():
     from agents.guarded_cognitive import GuardedCognitiveAgent
     from agents.progressive_frontier import ProgressiveFrontierAgent
     from agents.effect_guided_agent import EffectGuidedAgent
+    from agents.progress_guided_agent import ProgressGuidedAgent
     # Avoid printing SDK informational messages that can contain anonymous keys.
     import logging
     logging.getLogger("arc_agi").setLevel(logging.WARNING)
@@ -138,13 +148,16 @@ def main():
             return getattr(GameAction, name), {"x": x, "y": y}
         return getattr(GameAction, action), None
     rows = []
+    replays = []
     errors = 0
     policies = args.policy or (["adaptive"] if args.adaptive else ["cognitive"])
     seeds = list(dict.fromkeys([args.seed] + args.repeat_seed))
     for game in args.game:
         for policy in policies:
             for seed in seeds:
-                if policy == "effect_guided":
+                if policy == "progress_guided":
+                    agent = ProgressGuidedAgent(seed=seed)
+                elif policy == "effect_guided":
                     agent = EffectGuidedAgent(seed=seed)
                 elif policy == "progressive":
                     agent = ProgressiveFrontierAgent(seed=seed)
@@ -158,7 +171,9 @@ def main():
                     agent = CognitiveAgent(seed=seed, trace_file=None, adaptive_planning=policy == "adaptive")
                 try:
                     env = arcade.make(game, render_mode=None)
-                    outcome = run_sdk_game(agent, env, encode, args.budget)
+                    outcome = run_sdk_game(agent, env, encode, args.budget, capture_replay=args.replay_output is not None)
+                    if args.replay_output is not None:
+                        replays.append({"game":game,"policy":policy,"seed":seed,"replay":outcome.pop("replay")})
                     rows.append({"game": game, "policy": policy, "seed": seed, **outcome})
                 except Exception as exc:
                     # Keep completed runs, avoid logging credentials embedded in exception messages.
@@ -170,6 +185,9 @@ def main():
               "budget": args.budget, "seed": args.seed, "seeds": seeds, "runtime_errors": errors, "games": rows}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if args.replay_output is not None:
+        args.replay_output.parent.mkdir(parents=True,exist_ok=True)
+        args.replay_output.write_text(json.dumps({"source":"arc_sdk","episodes":replays},separators=(",",":")),encoding="utf-8")
     print(json.dumps(report, indent=2))
     if errors:
         sys.exit(1)

@@ -84,7 +84,8 @@ def run_sdk_game(agent, env, encode_action, budget):
         encoded, data = encode_action(action)
         nxt = normalize_observation(env.step(encoded, data=data))
         reward = float(nxt.get("reward", 0))
-        agent.record_step(obs, action, reward, nxt["status"], frame=nxt["frame"])
+        agent.record_step(obs, action, reward, nxt["status"], frame=nxt["frame"],
+                          info={"levels_completed": nxt.get("levels_completed")})
         before_key, after_key = observation_key(obs), observation_key(nxt)
         visits[after_key] += 1
         stable_before, stable_after = final_key(obs), final_key(nxt)
@@ -114,7 +115,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--repeat-seed", type=int, action="append", default=[])
     parser.add_argument("--adaptive", action="store_true")
-    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded", "progressive", "effect_guided"])
+    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded", "progressive", "effect_guided", "progress_guided"])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -128,6 +129,7 @@ def main():
     from agents.guarded_cognitive import GuardedCognitiveAgent
     from agents.progressive_frontier import ProgressiveFrontierAgent
     from agents.effect_guided_agent import EffectGuidedAgent
+    from agents.progress_guided_agent import ProgressGuidedAgent
     # Avoid printing SDK informational messages that can contain anonymous keys.
     import logging
     logging.getLogger("arc_agi").setLevel(logging.WARNING)
@@ -144,7 +146,9 @@ def main():
     for game in args.game:
         for policy in policies:
             for seed in seeds:
-                if policy == "effect_guided":
+                if policy == "progress_guided":
+                    agent = ProgressGuidedAgent(seed=seed)
+                elif policy == "effect_guided":
                     agent = EffectGuidedAgent(seed=seed)
                 elif policy == "progressive":
                     agent = ProgressiveFrontierAgent(seed=seed)

@@ -47,6 +47,9 @@ class EffectGuidedAgent(BaseAgent):
     def is_done(self, frames, latest_frame):
         return latest_frame.get("status") in ("WIN", "GAME_OVER")
 
+    def context_bonus(self, context):
+        return 0.0
+
     def choose_action(self, frames, latest_frame):
         grid = final_grid(latest_frame)
         key = final_key(latest_frame)
@@ -70,7 +73,7 @@ class EffectGuidedAgent(BaseAgent):
             n = self.trials[context]
             posterior = (self.effects[context]+1)/(n+2)
             bonus = .5 * math.sqrt(math.log(total+2)/(n+1))
-            return posterior + bonus - 2*self.attempts[(key,action)]
+            return posterior + bonus + self.context_bonus(context) - 2*self.attempts[(key,action)]
         best = max(score(a) for a in actions)
         ties = [a for a in actions if score(a) == best]
         action = ties[int(self.rng.integers(len(ties)))]

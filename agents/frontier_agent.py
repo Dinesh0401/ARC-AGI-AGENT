@@ -84,6 +84,18 @@ class FrontierAgent(BaseAgent):
         self.previous = (key, chosen)
         return chosen
 
+    def replace_proposal(self, actual):
+        """Record the executed action rather than an unused exploration proposal."""
+        if self.previous is None:
+            return
+        key, proposed = self.previous
+        if proposed != actual:
+            self.attempts[(key, proposed)] -= 1
+            if self.attempts[(key, proposed)] <= 0:
+                del self.attempts[(key, proposed)]
+            self.attempts[(key, actual)] += 1
+            self.previous = (key, actual)
+
     def _route_to_frontier(self, start):
         queue = deque([(start, None)])
         visited = {start}

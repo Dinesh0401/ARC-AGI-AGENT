@@ -106,7 +106,7 @@ def main():
     parser.add_argument("--budget", type=int, default=100)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--adaptive", action="store_true")
-    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier"])
+    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded"])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -117,6 +117,7 @@ def main():
     from agents.cognitive_agent import CognitiveAgent
     from agents.random_agent import RandomAgent
     from agents.frontier_agent import FrontierAgent
+    from agents.guarded_cognitive import GuardedCognitiveAgent
     # Avoid printing SDK informational messages that can contain anonymous keys.
     import logging
     logging.getLogger("arc_agi").setLevel(logging.WARNING)
@@ -133,6 +134,8 @@ def main():
         for policy in policies:
             if policy == "frontier":
                 agent = FrontierAgent(seed=args.seed)
+            elif policy == "guarded":
+                agent = GuardedCognitiveAgent(seed=args.seed)
             elif policy == "random":
                 agent = RandomAgent(seed=args.seed)
             else:

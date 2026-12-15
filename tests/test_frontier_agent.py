@@ -31,3 +31,14 @@ def test_frontier_memory_respects_state_cap():
     assert len(agent.available) <= 2
     assert all(k[0] in agent.available for k in agent.attempts)
     assert all(k[0] in agent.available and set(outcomes) <= set(agent.available) for k, outcomes in agent.edges.items())
+
+
+def test_frontier_records_executed_not_proposed_action():
+    agent = FrontierAgent()
+    observation = obs(0)
+    chosen = agent.choose_action([], observation)
+    other = next(a for a in observation["available_actions"] if a != chosen)
+    agent.replace_proposal(other)
+    key = observation_key(observation)
+    assert agent.attempts[(key, chosen)] == 0
+    assert agent.attempts[(key, other)] == 1

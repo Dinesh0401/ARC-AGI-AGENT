@@ -5,6 +5,7 @@ import json
 import random
 from agents.base import BaseAgent
 from integration.observation import normalize_frame
+from perception.click_candidates import click_candidates
 
 
 def observation_key(obs):
@@ -12,7 +13,7 @@ def observation_key(obs):
     return hashlib.sha256(json.dumps(frame, separators=(",", ":")).encode()).hexdigest()
 
 
-def candidate_actions(obs, click_limit=16):
+def candidate_actions(obs, click_limit=16, object_clicks=False):
     """Bound click exploration to regularly spaced visible grid coordinates."""
     actions = []
     for action in obs.get("available_actions", []):
@@ -20,6 +21,9 @@ def candidate_actions(obs, click_limit=16):
             continue
         if action != "ACTION6":
             actions.append(action)
+            continue
+        if object_clicks:
+            actions.extend(("ACTION6", x, y) for x,y in click_candidates(obs["frame"], click_limit))
             continue
         shape = obs.get("grid_shape")
         if not shape:
@@ -37,11 +41,12 @@ def candidate_actions(obs, click_limit=16):
 
 class FrontierAgent(BaseAgent):
     """Explore untried actions, then navigate observed transitions to a frontier."""
-    def __init__(self, seed=42, name="FrontierAgent", max_states=5000):
+    def __init__(self, seed=42, name="FrontierAgent", max_states=5000, object_clicks=False):
         super().__init__(name)
         if max_states < 1:
             raise ValueError('max_states must be positive')
         self.seed, self.max_states = seed, max_states
+        self.object_clicks = object_clicks
         self.reset()
 
     def reset(self):
@@ -57,7 +62,7 @@ class FrontierAgent(BaseAgent):
 
     def choose_action(self, frames, latest_frame):
         key = observation_key(latest_frame)
-        actions = candidate_actions(latest_frame)
+        actions = candidate_actions(latest_frame, object_clicks=self.object_clicks)
         if not actions:
             return None
         if key not in self.available and len(self.available) >= self.max_states:

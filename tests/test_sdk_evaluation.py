@@ -35,3 +35,16 @@ def test_sdk_reports_measured_coverage():
     assert result["unique_observations"] == 2
     assert result["changed_steps"] == 1
     assert result["transitions"][0]["new_state"] is True
+
+
+def test_sdk_nested_numpy_frames_are_snapshotted():
+    import numpy as np
+    from agents.frontier_agent import observation_key
+    frame = [np.array([[1, 2], [3, 4]], dtype=np.int8)]
+    result = normalize_observation({"frame": frame, "available_actions": [1], "levels_completed": np.int64(2)})
+    assert result["frame"] == [[[1, 2], [3, 4]]]
+    assert result["grid_shape"] == [2, 2]
+    assert result["levels_completed"] == 2
+    key = observation_key(result)
+    frame[0][0, 0] = 9
+    assert observation_key(result) == key

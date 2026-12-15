@@ -4,12 +4,11 @@ import hashlib
 import json
 import random
 from agents.base import BaseAgent
+from integration.observation import normalize_frame
 
 
 def observation_key(obs):
-    frame = obs["frame"]
-    if hasattr(frame, "tolist"):
-        frame = frame.tolist()
+    frame = normalize_frame(obs["frame"])
     return hashlib.sha256(json.dumps(frame, separators=(",", ":")).encode()).hexdigest()
 
 

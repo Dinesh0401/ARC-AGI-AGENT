@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from collections import Counter
 from agents.frontier_agent import observation_key, candidate_actions
+from integration.observation import normalize_frame
 
 
 def normalize_action_name(action):
@@ -30,7 +31,10 @@ def normalize_observation(obs):
     frame = data.get("frame", data.get("grid"))
     if frame is None:
         raise ValueError("observation has no grid")
-    data["frame"] = frame.tolist() if hasattr(frame, "tolist") else frame
+    data["frame"] = normalize_frame(frame)
+    data["grid_shape"] = list(__import__("numpy").asarray(data["frame"]).shape[-2:])
+    if data.get("levels_completed") is not None:
+        data["levels_completed"] = int(data["levels_completed"])
     data["available_actions"] = [normalize_action_name(a)
                                  for a in data.get("available_actions", [])]
     status = data.get("status", data.get("state", "NOT_FINISHED"))

@@ -1,0 +1,3 @@
+# Progressive click exploration
+
+Validated PR #2 (123b39f): 144 tests passed; all ten 40-action SDK episodes executed, but no levels completed. The next experiment compares random, object-guarded and progressive frontier policies on ft09 at seeds 42 and 43, 100 actions each. Seeds control the policy, not necessarily the environment. Progressive frontier exhausts initial object/spatial candidates before expanding to additional coordinates on the same observation. It cannot guarantee a solution, and memory and search cost grow with explored coordinates. The comparison is exploratory, not an official competition score or a statistically powered generalization study.

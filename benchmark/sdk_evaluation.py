@@ -1,7 +1,13 @@
 """Optional SDK-backed evaluation. No local mock is substituted for an SDK game."""
 import argparse
+import sys
 import json
+import numpy as np
+from numbers import Integral
 from pathlib import Path
+from collections import Counter
+from agents.frontier_agent import observation_key, candidate_actions
+from integration.observation import normalize_frame
 
 
 def normalize_action_name(action):
@@ -23,16 +29,35 @@ def normalize_observation(obs):
     else:
         data = {"frame": getattr(obs, "frame", None),
                 "available_actions": getattr(obs, "available_actions", []),
-                "status": getattr(obs, "state", None)}
+                "status": getattr(obs, "state", None),
+                "levels_completed": getattr(obs, "levels_completed", None)}
     frame = data.get("frame", data.get("grid"))
     if frame is None:
         raise ValueError("observation has no grid")
-    data["frame"] = frame.tolist() if hasattr(frame, "tolist") else frame
+    data["frame"] = normalize_frame(frame)
+    data["grid_shape"] = list(np.asarray(data["frame"]).shape[-2:])
+    if data.get("levels_completed") is not None:
+        data["levels_completed"] = int(data["levels_completed"])
     data["available_actions"] = [normalize_action_name(a)
                                  for a in data.get("available_actions", [])]
     status = data.get("status", data.get("state", "NOT_FINISHED"))
     data["status"] = getattr(status, "name", str(status).split(".")[-1])
     return data
+
+
+def valid_sdk_action(action, obs):
+    available = obs["available_actions"]
+    if isinstance(action, str):
+        return action in available and action not in ("RESET", "ACTION6")
+    if not isinstance(action, tuple) or len(action) != 3:
+        return False
+    name, x, y = action
+    if name != "ACTION6" or name not in available:
+        return False
+    if any(isinstance(v, bool) or not isinstance(v, Integral) for v in (x, y)):
+        return False
+    h, w = obs["grid_shape"]
+    return 0 <= x < w and 0 <= y < h
 
 
 def run_sdk_game(agent, env, encode_action, budget):
@@ -42,19 +67,27 @@ def run_sdk_game(agent, env, encode_action, budget):
     agent.on_episode_start()
     frames = [obs]
     actions = []
+    visits = Counter({observation_key(obs): 1})
+    transitions = []
     termination = "budget_exhausted"
     for _ in range(budget):
         if obs["status"] in ("WIN", "GAME_OVER"):
             break
         action = agent.choose_action(frames, obs)
-        name = action[0] if isinstance(action, tuple) else action
-        if name not in obs["available_actions"]:
+        if not valid_sdk_action(action, obs):
             termination = "invalid_agent_action"
             break
+        if isinstance(action, tuple):
+            action = (action[0], int(action[1]), int(action[2]))
         encoded, data = encode_action(action)
         nxt = normalize_observation(env.step(encoded, data=data))
         reward = float(nxt.get("reward", 0))
         agent.record_step(obs, action, reward, nxt["status"], frame=nxt["frame"])
+        before_key, after_key = observation_key(obs), observation_key(nxt)
+        visits[after_key] += 1
+        transitions.append({"action": action, "changed": before_key != after_key,
+                            "new_state": visits[after_key] == 1,
+                            "levels_completed": nxt.get("levels_completed")})
         actions.append(action)
         obs = nxt
         frames.append(obs)
@@ -62,7 +95,9 @@ def run_sdk_game(agent, env, encode_action, budget):
         termination = "sdk_terminal"
     agent.on_episode_end()
     return {"status": obs["status"], "steps": len(actions), "actions": actions,
-            "termination": termination, "sdk_win": obs["status"] == "WIN"}
+            "termination": termination, "sdk_win": obs["status"] == "WIN",
+            "unique_observations": len(visits), "changed_steps": sum(t["changed"] for t in transitions),
+            "levels_completed": obs.get("levels_completed"), "transitions": transitions}
 
 
 def main():
@@ -71,6 +106,7 @@ def main():
     parser.add_argument("--budget", type=int, default=100)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--adaptive", action="store_true")
+    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded"])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -79,6 +115,9 @@ def main():
     except ImportError as exc:
         raise SystemExit("Install the optional ARC SDK before running this evaluator.") from exc
     from agents.cognitive_agent import CognitiveAgent
+    from agents.random_agent import RandomAgent
+    from agents.frontier_agent import FrontierAgent
+    from agents.guarded_cognitive import GuardedCognitiveAgent
     # Avoid printing SDK informational messages that can contain anonymous keys.
     import logging
     logging.getLogger("arc_agi").setLevel(logging.WARNING)
@@ -89,16 +128,35 @@ def main():
             return getattr(GameAction, name), {"x": x, "y": y}
         return getattr(GameAction, action), None
     rows = []
+    errors = 0
+    policies = args.policy or (["adaptive"] if args.adaptive else ["cognitive"])
     for game in args.game:
-        agent = CognitiveAgent(seed=args.seed, trace_file=None, adaptive_planning=args.adaptive)
-        env = arcade.make(game, render_mode=None)
-        rows.append({"game": game, **run_sdk_game(agent, env, encode, args.budget)})
+        for policy in policies:
+            if policy == "frontier":
+                agent = FrontierAgent(seed=args.seed)
+            elif policy in ("guarded", "object_guarded"):
+                agent = GuardedCognitiveAgent(seed=args.seed, object_clicks=policy == "object_guarded")
+            elif policy == "random":
+                agent = RandomAgent(seed=args.seed)
+            else:
+                agent = CognitiveAgent(seed=args.seed, trace_file=None, adaptive_planning=policy == "adaptive")
+            try:
+                env = arcade.make(game, render_mode=None)
+                outcome = run_sdk_game(agent, env, encode, args.budget)
+                rows.append({"game": game, "policy": policy, **outcome})
+            except Exception as exc:
+                # Keep completed runs, avoid logging credentials embedded in exception messages.
+                errors += 1
+                rows.append({"game": game, "policy": policy, "termination": "runtime_error",
+                             "error_type": type(exc).__name__, "sdk_win": None})
     report = {"source": "arc_sdk", "official_arc_score": False,
               "note": "SDK terminal outcomes; not an official aggregate scorecard.",
-              "budget": args.budget, "seed": args.seed, "games": rows}
+              "budget": args.budget, "seed": args.seed, "runtime_errors": errors, "games": rows}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
+    if errors:
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

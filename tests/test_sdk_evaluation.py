@@ -28,3 +28,32 @@ def test_normalizes_enum_like_actions():
 def test_numeric_sdk_action_ids_are_normalized():
     obs = {"frame": [[1]], "available_actions": [0, 1, 2, "3", 6, 7]}
     assert normalize_observation(obs)["available_actions"] == ["RESET", "ACTION1", "ACTION2", "ACTION3", "ACTION6", "ACTION7"]
+
+
+def test_sdk_reports_measured_coverage():
+    result = run_sdk_game(FakeAgent(), FakeEnv(), lambda a: (a, None), 3)
+    assert result["unique_observations"] == 2
+    assert result["changed_steps"] == 1
+    assert result["transitions"][0]["new_state"] is True
+
+
+def test_sdk_nested_numpy_frames_are_snapshotted():
+    import numpy as np
+    from agents.frontier_agent import observation_key
+    frame = [np.array([[1, 2], [3, 4]], dtype=np.int8)]
+    result = normalize_observation({"frame": frame, "available_actions": [1], "levels_completed": np.int64(2)})
+    assert result["frame"] == [[[1, 2], [3, 4]]]
+    assert result["grid_shape"] == [2, 2]
+    assert result["levels_completed"] == 2
+    key = observation_key(result)
+    frame[0][0, 0] = 9
+    assert observation_key(result) == key
+
+
+def test_sdk_rejects_invalid_click_coordinates_and_reset():
+    from benchmark.sdk_evaluation import valid_sdk_action
+    obs = normalize_observation({"frame": [[0]*5]*3, "available_actions": [0, 1, 6]})
+    assert valid_sdk_action(("ACTION6", 4, 2), obs)
+    assert valid_sdk_action("ACTION1", obs)
+    for action in [("ACTION6", 5, 2), ("ACTION6", -1, 0), ("ACTION6", True, 0), ("ACTION6", 1.5, 0), (), ("ACTION1", 0, 0), "ACTION6", "RESET", None]:
+        assert not valid_sdk_action(action, obs)

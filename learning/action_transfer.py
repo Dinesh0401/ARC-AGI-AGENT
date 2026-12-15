@@ -66,6 +66,7 @@ def positions(obs):
 
 def run_episode(env, evidence, rng, use_plans=True, revise=False):
     obs = env.reset()
+    attempts = Counter()
     while not obs["done"]:
         before, goal = positions(obs)
         actions = obs["available_actions"]
@@ -75,9 +76,10 @@ def run_episode(env, evidence, rng, use_plans=True, revise=False):
             action = route[0]
         else:
             # Explore the least observed action; tie-break locally and reproducibly.
-            counts = {a: evidence.counts.get(a, Counter()).total() for a in actions}
+            counts = {a: attempts[(before, a)] if revise else evidence.counts.get(a, Counter()).total() for a in actions}
             smallest = min(counts.values())
             action = rng.choice([a for a in actions if counts[a] == smallest])
+        attempts[(before, action)] += 1
         obs, _, _, _ = env.step(action)
         after, _ = positions(obs)
         if revise:

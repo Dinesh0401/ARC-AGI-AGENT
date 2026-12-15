@@ -12,6 +12,7 @@ from agents.hypothesis_agent import HypothesisAgent
 from agents.critic_agent import CriticAgent
 from agents.planner_agent import PlannerAgent
 from agents.executor_agent import ExecutorAgent
+from analysis.calibration import CalibrationMonitor
 
 class CognitiveAgent(BaseAgentInterface):
     """Full Cognitive Architecture Agent implemented as a True Blackboard System."""
@@ -42,6 +43,7 @@ class CognitiveAgent(BaseAgentInterface):
 
     def _initialize_pipeline(self) -> None:
         self.blackboard = Blackboard(self.trace_log)
+        self.calibration = CalibrationMonitor()
         
         self.perception_agent = PerceptionAgent(self.blackboard)
         self.memory_agent = MemoryAgent(self.blackboard)
@@ -84,6 +86,13 @@ class CognitiveAgent(BaseAgentInterface):
         previous_scene = self.blackboard.observations.get('last_scene')
         previous_action = self.blackboard.plans.get('selected_action')
         current_scene = self.blackboard.observations.get('current_scene')
+        predicted = self.blackboard.predictions.get("predicted_state")
+        confidence = self.blackboard.predictions.get("confidence")
+        if (predicted is not None and current_scene is not None and confidence is not None
+                and previous_action == self.blackboard.predictions.get("predicted_action")):
+            correct = self.memory.episodic.state_key(predicted) == self.memory.episodic.state_key(current_scene)
+            self.calibration.observe(confidence, correct)
+            self.blackboard.metrics["prediction_calibration"] = self.calibration.summary()
         if (self.adaptive_planning and self.enable_memory and previous_scene is not None
                 and current_scene is not None and self.planner_agent.last_strategy is not None):
             # Novelty is an observable proxy, not evidence of reaching the task goal.

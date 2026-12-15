@@ -14,10 +14,12 @@ class WorldModelAgent(BaseAgent):
         action = self.blackboard.plans.get("selected_action")
         self.blackboard.predictions["predicted_state"] = None
         self.blackboard.predictions["predicted_action"] = None
+        self.blackboard.predictions["confidence"] = None
         if scene is None or not isinstance(action, str) or action == "RESET":
             return
         prediction = self.prediction_engine.evaluate_action(scene, action)
         self.blackboard.predictions["predicted_state"] = prediction.predicted_state
         self.blackboard.predictions["predicted_action"] = action
+        self.blackboard.predictions["confidence"] = prediction.confidence
         self.log_trace(action_type="Predict", reasoning=[f"Predicted selected action: {action}"],
                        confidence=prediction.confidence, metrics={"uncertainty": prediction.uncertainty})

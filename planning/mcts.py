@@ -30,6 +30,15 @@ class MCTSPlanner(Planner):
         action = conditions.get("action") or conditions.get("target_action")
         if action and path and path[-1] == action:
             return True
+        if conditions.get("type") == "Reach":
+            target = conditions.get("target_id")
+            if target not in state.objects or target not in initial.objects:
+                return False
+            # An observable proxy for interaction, not a confirmed game objective.
+            return any(oid != target and obj.centroid == state.objects[target].centroid
+                       and oid in initial.objects
+                       and initial.objects[oid].centroid != initial.objects[target].centroid
+                       for oid, obj in state.objects.items())
         target = conditions.get("target_obj")
         effect = conditions.get("expected_effect")
         if not target or target not in state.objects or target not in initial.objects:

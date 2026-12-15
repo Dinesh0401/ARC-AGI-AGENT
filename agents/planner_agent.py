@@ -6,6 +6,7 @@ from reasoning.value_function import ValueFunction
 from learning.exploration import CuriosityExplorer
 from reasoning.counterfactual import rank_actions
 from planning.strategy_selector import StrategySelector
+from planning.mcts import MCTSPlanner
 
 class PlannerAgent(BaseAgent):
     """Runs Beam Search and Rollouts to find optimal sequences of actions."""
@@ -23,7 +24,8 @@ class PlannerAgent(BaseAgent):
         self.explorer = CuriosityExplorer(memory_agent.memory.episodic, hypothesis_agent.prediction_engine, hypothesis_agent.engine, seed=seed)
         
         self.adaptive = adaptive
-        self.strategy = StrategySelector(['search', 'explore'])
+        self.mcts = MCTSPlanner(world_model_transition, iterations=24, max_depth=4, seed=seed if seed is not None else 42)
+        self.strategy = StrategySelector(['search', 'mcts', 'explore'])
         self.last_strategy = None
         self.prediction_engine = hypothesis_agent.prediction_engine
         self.state_history = []
@@ -57,6 +59,7 @@ class PlannerAgent(BaseAgent):
         available_actions = self.blackboard.observations.get("available_actions", [])
         
         self.last_strategy = None
+        self.blackboard.metrics['plan_proposal_accepted'] = False
         self.blackboard.plans['selected_action'] = None
         self.blackboard.plans['active_plan'] = None
         if not current_scene:
@@ -78,20 +81,25 @@ class PlannerAgent(BaseAgent):
         
         goals = self.blackboard.goals.get("active_goals", [])
         
-        eligible = ['search', 'explore'] if enable_search and not is_stalled and goals else ['explore']
+        eligible = ['search', 'mcts', 'explore'] if enable_search and not is_stalled and goals else ['explore']
+        if 'mcts' in eligible:
+            conditions = goals[0].target_conditions
+            if not (conditions.get('action') or conditions.get('target_action') or conditions.get('expected_effect') or conditions.get('type') == 'Reach'):
+                eligible.remove('mcts')
         chosen_strategy = self.strategy.select(eligible) if self.adaptive else eligible[0]
-        if chosen_strategy == 'search':
+        if chosen_strategy in ('search', 'mcts'):
             top_goal = goals[0]
-            self.active_plan = self.planner.generate_plan(current_scene, top_goal, valid_actions)
+            self.active_plan = (self.mcts.plan(current_scene, top_goal, valid_actions) if chosen_strategy == 'mcts'
+                                else self.planner.generate_plan(current_scene, top_goal, valid_actions))
             
             if self.active_plan and self.active_plan.actions:
                 conf = self.active_plan.confidence
-                if conf > 0.7 and self.active_plan.actions[0] in valid_actions:
+                if (conf > 0.7 or (chosen_strategy == 'mcts' and self.active_plan.metrics.get('model_goal_satisfied'))) and self.active_plan.actions[0] in valid_actions:
                     selected_action = self.active_plan.actions[0]
                     reasoning.append(f"Search proposed a path for goal: '{top_goal.description}'")
                     reasoning.append(f"Expected reward: {getattr(self.active_plan, 'expected_reward', 0.0):.2f}")
                     reasoning.append(f"Selected action: {selected_action}")
-                    self.blackboard.metrics["planner_success_rate"] = 1.0
+                    self.blackboard.metrics['plan_proposal_accepted'] = True
                 else:
                     reasoning.append(f"Generated plan for '{top_goal.description}' but confidence was too low ({conf:.2f}).")
                     
@@ -120,6 +128,7 @@ class PlannerAgent(BaseAgent):
                     predictions[proposed].uncertainty - ranked[0].uncertainty > 0.25):
                 selected_action = ranked[0].action
                 self.active_plan = None
+                self.blackboard.metrics['plan_proposal_accepted'] = False
                 reasoning.append("High-uncertainty plan deferred for a lower-uncertainty action.")
         if self.adaptive and selected_action is not None:
             self.last_strategy = chosen_strategy
@@ -135,5 +144,5 @@ class PlannerAgent(BaseAgent):
             action_type="Plan",
             reasoning=reasoning,
             confidence=conf,
-            metrics={"selected_action": selected_action}
+            metrics={"selected_action": selected_action, "strategy": chosen_strategy, "planner": self.active_plan.planner_name if self.active_plan else None}
         )

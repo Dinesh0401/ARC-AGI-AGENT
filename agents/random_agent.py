@@ -40,7 +40,11 @@ class RandomAgent(BaseAgent):
         available_actions: List[str] = latest_frame.get(
             "available_actions", ["ACTION1", "ACTION2", "ACTION3", "ACTION4"]
         )
-        grid_shape = latest_frame.get("grid_shape", (10, 10))
+        grid_shape = latest_frame.get("grid_shape")
+        if grid_shape is None:
+            import numpy as np
+            grid_shape = np.asarray(latest_frame.get("frame", [[0]])).shape[-2:]
+        available_actions = [a for a in available_actions if a != "RESET"]
 
         if not available_actions:
             chosen = "ACTION1"

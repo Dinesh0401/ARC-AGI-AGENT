@@ -28,3 +28,10 @@ def test_normalizes_enum_like_actions():
 def test_numeric_sdk_action_ids_are_normalized():
     obs = {"frame": [[1]], "available_actions": [0, 1, 2, "3", 6, 7]}
     assert normalize_observation(obs)["available_actions"] == ["RESET", "ACTION1", "ACTION2", "ACTION3", "ACTION6", "ACTION7"]
+
+
+def test_sdk_reports_measured_coverage():
+    result = run_sdk_game(FakeAgent(), FakeEnv(), lambda a: (a, None), 3)
+    assert result["unique_observations"] == 2
+    assert result["changed_steps"] == 1
+    assert result["transitions"][0]["new_state"] is True

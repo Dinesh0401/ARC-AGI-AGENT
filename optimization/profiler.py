@@ -17,6 +17,7 @@ class RuntimeProfiler:
             "planning": [],
             "world_model": [],
             "learning": [],
+            "total_act": [],
         }
 
     def record_latency(self, module_name: str, duration_ms: float) -> None:

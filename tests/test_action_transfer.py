@@ -15,5 +15,16 @@ def test_evidence_revision_and_copy():
 def test_transfer_experiment_reproducible():
     result = run_transfer_experiment(train=8, test=5)
     assert result == run_transfer_experiment(train=8, test=5)
-    assert set(result["summary"]) == {"cold_start", "transfer", "changed_mapping"}
+    assert set(result["summary"]) == {"cold_start", "transfer", "changed_mapping", "adaptive_shift"}
     assert all(row["steps"] <= 20 for row in result["episodes"])
+
+
+def test_deterministic_counterexample_resets_transferred_rule():
+    mem = ActionEvidence()
+    for _ in range(30):
+        mem.observe("A", (0, 0), (0, 1))
+    mem.observe("A", (0, 0), (1, 0), revise=True)
+    assert mem.revisions == 1
+    assert "A" not in mem.reliable_mapping()
+    mem.observe("A", (0, 0), (1, 0), revise=True)
+    assert mem.reliable_mapping()["A"] == (1, 0)

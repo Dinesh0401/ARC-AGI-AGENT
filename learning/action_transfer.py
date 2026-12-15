@@ -9,10 +9,16 @@ class ActionEvidence:
     """Count observed displacements; ignore blocked/no-motion transitions."""
     def __init__(self):
         self.counts = {}
+        self.revisions = 0
 
-    def observe(self, action, before, after):
+    def observe(self, action, before, after, revise=False):
         delta = (after[0] - before[0], after[1] - before[1])
         if abs(delta[0]) + abs(delta[1]) == 1:
+            prior = self.reliable_mapping().get(action)
+            if revise and prior is not None and prior != delta:
+                # A deterministic unit displacement contradicts a transferred rule.
+                self.counts.pop(action, None)
+                self.revisions += 1
             self.counts.setdefault(action, Counter())[delta] += 1
 
     def reliable_mapping(self, minimum=2, threshold=0.8):
@@ -47,7 +53,7 @@ def positions(obs):
     return points[1], points[2]
 
 
-def run_episode(env, evidence, rng, use_plans=True):
+def run_episode(env, evidence, rng, use_plans=True, revise=False):
     obs = env.reset()
     while not obs["done"]:
         before, goal = positions(obs)
@@ -63,7 +69,7 @@ def run_episode(env, evidence, rng, use_plans=True):
             action = rng.choice([a for a in actions if counts[a] == smallest])
         obs, _, _, _ = env.step(action)
         after, _ = positions(obs)
-        evidence.observe(action, before, after)
+        evidence.observe(action, before, after, revise=revise)
     return {"win": env.status == "WIN", "steps": env.current_step}
 
 
@@ -75,13 +81,13 @@ def run_transfer_experiment(train=20, test=30, mapping_seed=7, evaluation_seed=1
         run_episode(HiddenActionTask(seed, mapping_seed), learned, random.Random(seed), use_plans=False)
     rows = []
     for seed in range(evaluation_seed, evaluation_seed + test):
-        for name in ("cold_start", "transfer", "changed_mapping"):
+        for name in ("cold_start", "transfer", "changed_mapping", "adaptive_shift"):
             evidence = ActionEvidence() if name == "cold_start" else learned.copy()
-            family = mapping_seed + 1 if name == "changed_mapping" else mapping_seed
-            result = run_episode(HiddenActionTask(seed, family), evidence, random.Random(seed))
+            family = mapping_seed + 1 if name in ("changed_mapping", "adaptive_shift") else mapping_seed
+            result = run_episode(HiddenActionTask(seed, family), evidence, random.Random(seed), revise=name == "adaptive_shift")
             rows.append({"seed": seed, "policy": name, **result})
     summary = {}
-    for name in ("cold_start", "transfer", "changed_mapping"):
+    for name in ("cold_start", "transfer", "changed_mapping", "adaptive_shift"):
         group = [row for row in rows if row["policy"] == name]
         summary[name] = {"wins": sum(row["win"] for row in group), "episodes": test,
                          "mean_steps": sum(row["steps"] for row in group) / test}

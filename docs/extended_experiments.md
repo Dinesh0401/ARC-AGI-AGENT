@@ -7,3 +7,7 @@ All experiments use synthetic tasks, not official ARC-AGI scores.
 - Paired bootstrap intervals describe matched seed-level differences between cognitive and random completion rates. Small samples and potentially duplicate layouts limit interpretation.
 
 The exploration fix counts arrivals and uses a consistent state hash for recent-state detection. CI runs regression tests and exports experiment JSON. No new experiment result is claimed before CI finishes.
+
+## Results viewer
+
+Run `streamlit run research_dashboard.py` and upload a CI JSON artifact. Display summaries are recomputed from episode records; filters and CSV export support inspection. This is a local viewer, not a deployed application.

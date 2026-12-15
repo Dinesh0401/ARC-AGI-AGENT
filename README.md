@@ -296,3 +296,26 @@ When submitting a change:
 ## License
 
 This project is distributed under the MIT License. See [LICENSE](LICENSE) for details.
+
+
+## Reproducible research extensions
+
+The synthetic navigation task provides a solvable positive control, not
+an official ARC-AGI score.
+
+```sh
+python -m benchmark.navigation_benchmark --episodes 100 --seed 42 --output results/navigation_benchmark.json
+python -m benchmark.navigation_benchmark --episodes 10 --include-cognitive
+python -m pytest tests/ -q
+```
+
+- [Synthetic benchmark protocol](docs/navigation_benchmark.md)
+- [Cognitive agent integration](docs/cognitive_navigation.md)
+- [Ablation semantics and confounding](docs/ablation_semantics.md)
+- [Seed isolation](docs/seed_isolation.md)
+- [Uncertainty-aware planning limitations](docs/uncertainty_planning.md)
+
+The research validation workflow runs regression tests, a synthetic
+benchmark and the full suite. Cognitive performance and module-level
+causal effects must be established by completed experiments; the
+implementation alone does not demonstrate either.

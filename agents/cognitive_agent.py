@@ -47,7 +47,7 @@ class CognitiveAgent(BaseAgentInterface):
         self.hypothesis_agent = HypothesisAgent(self.blackboard)
         self.world_model_agent = WorldModelAgent(self.blackboard, self.hypothesis_agent.prediction_engine)
         self.critic_agent = CriticAgent(self.blackboard)
-        self.planner_agent = PlannerAgent(self.blackboard, self.hypothesis_agent, self.memory_agent)
+        self.planner_agent = PlannerAgent(self.blackboard, self.hypothesis_agent, self.memory_agent, seed=self.seed)
         self.executor_agent = ExecutorAgent(self.blackboard)
         self.prediction_engine = self.hypothesis_agent.prediction_engine
         self.hypothesis_engine = self.hypothesis_agent.engine
@@ -55,6 +55,7 @@ class CognitiveAgent(BaseAgentInterface):
     def reset(self) -> None:
         """Reset internal agent memory & state between episodes."""
         super().reset()
+        self._rng = random.Random(self.seed)
         self._initialize_pipeline()
 
     def is_done(self, frames: List[Dict[str, Any]], latest_frame: Dict[str, Any]) -> bool:

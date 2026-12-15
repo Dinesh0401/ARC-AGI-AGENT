@@ -10,10 +10,11 @@ from reasoning.hypothesis_engine import HypothesisEngine
 class CuriosityExplorer:
     """Exploration module using Information-Theoretic scoring."""
     
-    def __init__(self, memory: EpisodicMemory, prediction_engine: PredictionEngine, hypothesis_engine: Optional[HypothesisEngine] = None):
+    def __init__(self, memory: EpisodicMemory, prediction_engine: PredictionEngine, hypothesis_engine: Optional[HypothesisEngine] = None, seed: Optional[int] = None):
         self.memory = memory
         self.prediction_engine = prediction_engine
         self.hypothesis_engine = hypothesis_engine
+        self._rng = np.random.default_rng(seed)
         
     def choose_action(self, state: SceneGraph, valid_actions: List[Any], last_action: Optional[Any] = None) -> Any:
         """Choose an action that maximizes information gain and uncertainty reduction."""
@@ -42,7 +43,7 @@ class CuriosityExplorer:
             novelty = 1.0 / (visit_count + 1)
             
             # 3. Calculate Information Gain based on expected uncertainty reduction
-            info_gain = np.random.uniform(0.0, 0.1) # Small random noise to break ties
+            info_gain = self._rng.uniform(0.0, 0.1) # Small random noise to break ties
             if self.hypothesis_engine:
                 for hyp in self.hypothesis_engine.get_hypotheses_for_action(action_str):
                     # Maximum uncertainty is when confidence is 0.5
@@ -85,4 +86,4 @@ class CuriosityExplorer:
         max_score = max(action_scores)
         best_actions = [a for a, s in zip(valid_actions, action_scores) if s == max_score]
             
-        return np.random.choice(best_actions)
+        return best_actions[int(self._rng.integers(len(best_actions)))]

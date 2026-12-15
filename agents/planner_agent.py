@@ -9,7 +9,7 @@ from reasoning.counterfactual import rank_actions
 class PlannerAgent(BaseAgent):
     """Runs Beam Search and Rollouts to find optimal sequences of actions."""
     
-    def __init__(self, blackboard: Blackboard, hypothesis_agent: Any, memory_agent: Any):
+    def __init__(self, blackboard: Blackboard, hypothesis_agent: Any, memory_agent: Any, seed=None):
         super().__init__("PlannerAgent", blackboard)
         self.goal_generator = GoalGenerator(memory_agent.memory.working, hypothesis_agent.engine)
         self.value_function = ValueFunction(memory_agent.memory.episodic, hypothesis_agent.engine)
@@ -19,7 +19,7 @@ class PlannerAgent(BaseAgent):
             return pred.predicted_state
 
         self.planner = PlanningOrchestrator(world_model_transition, self.value_function)
-        self.explorer = CuriosityExplorer(memory_agent.memory.episodic, hypothesis_agent.prediction_engine, hypothesis_agent.engine)
+        self.explorer = CuriosityExplorer(memory_agent.memory.episodic, hypothesis_agent.prediction_engine, hypothesis_agent.engine, seed=seed)
         
         self.prediction_engine = hypothesis_agent.prediction_engine
         self.state_history = []
@@ -52,6 +52,8 @@ class PlannerAgent(BaseAgent):
         current_scene = self.blackboard.observations.get("current_scene")
         available_actions = self.blackboard.observations.get("available_actions", [])
         
+        self.blackboard.plans['selected_action'] = None
+        self.blackboard.plans['active_plan'] = None
         if not current_scene:
             return
             
@@ -60,12 +62,10 @@ class PlannerAgent(BaseAgent):
         banned = self.blackboard.plans["banned_actions"]
         valid_actions = [a for a in available_actions if isinstance(a, str) and a != "RESET" and a not in banned]
         if not valid_actions:
-            valid_actions = [a for a in ["ACTION1", "ACTION2", "ACTION3", "ACTION4"] if a not in banned]
-            if not valid_actions:
-                valid_actions = ["ACTION1", "ACTION2", "ACTION3", "ACTION4"]
+            valid_actions = [a for a in available_actions if isinstance(a, str) and a != "RESET"]
+        if not valid_actions:
+            return
                 
-        if not enable_search:
-            self.active_plan = None
         self.active_plan = None
         selected_action = None
         reasoning = []
@@ -81,7 +81,7 @@ class PlannerAgent(BaseAgent):
                 conf = self.active_plan.confidence
                 if conf > 0.7 and self.active_plan.actions[0] in valid_actions:
                     selected_action = self.active_plan.actions[0]
-                    reasoning.append(f"Beam search found optimal path for goal: '{top_goal.description}'")
+                    reasoning.append(f"Search proposed a path for goal: '{top_goal.description}'")
                     reasoning.append(f"Expected reward: {getattr(self.active_plan, 'expected_reward', 0.0):.2f}")
                     reasoning.append(f"Selected action: {selected_action}")
                     self.blackboard.metrics["planner_success_rate"] = 1.0
@@ -99,7 +99,7 @@ class PlannerAgent(BaseAgent):
                 reasoning.append(f"Selected action: {selected_action}")
                 
         # Compare the proposed action with alternatives when a goal-search plan exists.
-        # The utility is a bounded proxy for agreement with the plan, not a reward forecast.
+        # The alternative ranking uses uncertainty alone, not a reward forecast.
         if enable_search and self.active_plan and self.active_plan.actions and selected_action == self.active_plan.actions[0]:
             proposed = selected_action
             predictions = {action: self.prediction_engine.evaluate_action(current_scene, action)

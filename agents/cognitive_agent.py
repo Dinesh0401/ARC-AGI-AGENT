@@ -14,6 +14,7 @@ from agents.planner_agent import PlannerAgent
 from agents.executor_agent import ExecutorAgent
 from analysis.calibration import CalibrationMonitor
 from learning.navigation_memory import NavigationMemory
+from agents.frontier_agent import FrontierAgent
 
 class CognitiveAgent(BaseAgentInterface):
     """Full Cognitive Architecture Agent implemented as a True Blackboard System."""
@@ -47,6 +48,7 @@ class CognitiveAgent(BaseAgentInterface):
     def _initialize_pipeline(self) -> None:
         self.blackboard = Blackboard(self.trace_log)
         self.calibration = CalibrationMonitor()
+        self.click_explorer = FrontierAgent(seed=self.seed, object_clicks=True)
         self.navigation_memory = NavigationMemory(self.navigation_prior) if self.navigation_prior is not None else None
         
         self.perception_agent = PerceptionAgent(self.blackboard)
@@ -152,6 +154,17 @@ class CognitiveAgent(BaseAgentInterface):
                 self.planner_agent.run(enable_search=self.enable_planning)
             game_action = self.executor_agent.run()
         
+        # Resolve unparameterized click proposals before recording the prediction.
+        # ACTION6 is a coordinate action, not a synonym for ACTION1.
+        selected = self.blackboard.plans.get("selected_action")
+        if selected == "ACTION6":
+            click_obs = dict(latest_frame, available_actions=["ACTION6"])
+            proposal = self.click_explorer.choose_action(frames, click_obs)
+            if proposal is not None:
+                _, x, y = proposal
+                self.blackboard.plans["selected_action"] = f"ACTION6({x},{y})"
+                self.blackboard.plans["active_plan"] = None
+                game_action = self.executor_agent.run()
         if self.enable_world_model:
             self.world_model_agent.run()
 

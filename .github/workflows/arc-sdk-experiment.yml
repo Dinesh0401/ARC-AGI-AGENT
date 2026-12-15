@@ -18,10 +18,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r requirements.txt 'arc-agi>=0.9.9'
-      - name: Run public SDK game (anonymous access)
+      - name: Compare public SDK policies (anonymous access)
         env:
           OPERATION_MODE: NORMAL
-        run: python -m benchmark.sdk_evaluation --game ls20 --budget 40 --adaptive --output results/sdk_run.json
+        run: python -m benchmark.sdk_evaluation --game ls20 --game ft09 --budget 40 --policy random --policy adaptive --policy frontier --output results/sdk_run.json
       - uses: actions/upload-artifact@v4
         with:
           name: sdk-outcomes

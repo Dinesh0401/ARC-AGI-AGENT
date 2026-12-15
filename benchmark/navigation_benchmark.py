@@ -32,10 +32,16 @@ def wilson_interval(wins, total):
     return [max(0.0, center - radius), min(1.0, center + radius)]
 
 
-def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive=False, walls=0):
+def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive=False, walls=0, include_enhanced=False):
     if episodes < 1 or size < 2 or max_steps < 2 * (size - 1):
         raise ValueError("positive episodes, size >= 2, and budget >= grid diameter required")
     policies = ("random", "shortest_path", "cognitive") if include_cognitive else ("random", "shortest_path")
+    if include_enhanced:
+        if seed < 20:
+            raise ValueError('enhanced experiment requires test seeds >= 20')
+        from learning.navigation_memory import train_navigation_memory
+        prior = train_navigation_memory()
+        policies = policies + ('adaptive_cognitive', 'navigation_specialist')
     rows = []
     for episode_seed in range(seed, seed + episodes):
         for policy in policies:
@@ -45,9 +51,11 @@ def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive
             obs = env.reset()
             frames = [obs]
             agent = None
-            if policy == "cognitive":
+            if policy in ("cognitive", "adaptive_cognitive", "navigation_specialist"):
                 from agents.cognitive_agent import CognitiveAgent
-                agent = CognitiveAgent(seed=episode_seed, trace_file=None)
+                agent = CognitiveAgent(seed=episode_seed, trace_file=None,
+                                       adaptive_planning=policy == 'adaptive_cognitive',
+                                       navigation_prior=prior if policy == 'navigation_specialist' else None)
                 agent.on_episode_start()
             while not obs["done"]:
                 if agent is not None:
@@ -83,7 +91,7 @@ def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive
                            "mean_efficiency": sum(row["optimal_steps"] / row["steps"]
                                                   if row["win"] else 0 for row in group) / episodes}
     return {"task": MazeTask.game_id if walls else NavigationTask.game_id, "official_arc_score": False,
-            "config": {"episodes": episodes, "seed": seed, "size": size, "max_steps": max_steps, "include_cognitive": include_cognitive, "walls": walls},
+            "config": {"episodes": episodes, "seed": seed, "size": size, "max_steps": max_steps, "include_cognitive": include_cognitive, "walls": walls, "include_enhanced": include_enhanced},
             "summary": summary, "episodes": rows,
             "paired_cognitive_vs_random": paired_win_difference(rows, "cognitive", "random") if include_cognitive else None}
 
@@ -97,8 +105,9 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--include-cognitive", action="store_true")
     parser.add_argument("--walls", type=int, default=0)
+    parser.add_argument("--include-enhanced", action="store_true")
     args = parser.parse_args()
-    report = run_benchmark(args.episodes, args.seed, args.size, args.max_steps, args.include_cognitive, args.walls)
+    report = run_benchmark(args.episodes, args.seed, args.size, args.max_steps, args.include_cognitive, args.walls, args.include_enhanced)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

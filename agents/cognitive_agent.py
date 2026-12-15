@@ -13,6 +13,7 @@ from agents.critic_agent import CriticAgent
 from agents.planner_agent import PlannerAgent
 from agents.executor_agent import ExecutorAgent
 from analysis.calibration import CalibrationMonitor
+from learning.navigation_memory import NavigationMemory
 
 class CognitiveAgent(BaseAgentInterface):
     """Full Cognitive Architecture Agent implemented as a True Blackboard System."""
@@ -27,10 +28,12 @@ class CognitiveAgent(BaseAgentInterface):
         enable_learning: bool = True,
         trace_file: Optional[str] = "trace.json",
         adaptive_planning: bool = False,
+        navigation_prior=None,
     ) -> None:
         super().__init__(name=name)
         self.seed = seed
         self.adaptive_planning = adaptive_planning
+        self.navigation_prior = navigation_prior
         self.enable_memory = enable_memory
         self.enable_world_model = enable_world_model
         self.enable_planning = enable_planning
@@ -44,6 +47,7 @@ class CognitiveAgent(BaseAgentInterface):
     def _initialize_pipeline(self) -> None:
         self.blackboard = Blackboard(self.trace_log)
         self.calibration = CalibrationMonitor()
+        self.navigation_memory = NavigationMemory(self.navigation_prior) if self.navigation_prior is not None else None
         
         self.perception_agent = PerceptionAgent(self.blackboard)
         self.memory_agent = MemoryAgent(self.blackboard)
@@ -83,6 +87,8 @@ class CognitiveAgent(BaseAgentInterface):
         
         # Sequential Agent Execution
         self.perception_agent.run()
+        if self.navigation_memory is not None and self.enable_learning:
+            self.navigation_memory.observe(latest_frame)
         previous_scene = self.blackboard.observations.get('last_scene')
         previous_action = self.blackboard.plans.get('selected_action')
         current_scene = self.blackboard.observations.get('current_scene')
@@ -117,6 +123,9 @@ class CognitiveAgent(BaseAgentInterface):
             self.hypothesis_agent.run()
             self.critic_agent.run()
         
+        specialist_action = (self.navigation_memory.suggest(latest_frame)
+                             if self.navigation_memory is not None and self.enable_memory
+                             and self.enable_world_model and self.enable_planning else None)
         if human_action:
             self.planner_agent.last_strategy = None
             self.blackboard.plans["selected_action"] = human_action
@@ -124,6 +133,13 @@ class CognitiveAgent(BaseAgentInterface):
                 "HumanController", self.blackboard.current_step, "Override",
                 [f"Human manually executed {human_action}."]
             )
+            game_action = self.executor_agent.run()
+        elif specialist_action is not None:
+            self.planner_agent.last_strategy = None
+            self.blackboard.plans['selected_action'] = specialist_action
+            self.blackboard.plans['active_plan'] = None
+            self.trace_log.log('NavigationMemory', self.blackboard.current_step, 'SpecialistPlan',
+                               ['BFS using observed action displacements and synthetic marker schema.'])
             game_action = self.executor_agent.run()
         else:
             if not self.enable_world_model:
@@ -138,6 +154,9 @@ class CognitiveAgent(BaseAgentInterface):
         
         if self.enable_world_model:
             self.world_model_agent.run()
+
+        if self.navigation_memory is not None:
+            self.navigation_memory.remember(latest_frame, game_action)
 
         # Advance State
         self.blackboard.observations["last_scene"] = self.blackboard.observations["current_scene"]

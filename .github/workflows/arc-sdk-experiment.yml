@@ -8,6 +8,8 @@ on:
       - "agents/frontier_agent.py"
       - "agents/guarded_cognitive.py"
       - "integration/observation.py"
+      - "agents/cognitive_agent.py"
+      - "perception/click_candidates.py"
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +26,7 @@ jobs:
       - name: Compare public SDK policies (anonymous access)
         env:
           OPERATION_MODE: NORMAL
-        run: python -m benchmark.sdk_evaluation --game ls20 --game ft09 --budget 40 --policy random --policy adaptive --policy frontier --policy guarded --output results/sdk_run.json
+        run: python -m benchmark.sdk_evaluation --game ls20 --game ft09 --budget 40 --policy random --policy adaptive --policy frontier --policy guarded --policy object_guarded --output results/sdk_run.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

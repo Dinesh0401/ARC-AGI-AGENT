@@ -3,10 +3,10 @@ from agents.cognitive_agent import CognitiveAgent
 from agents.frontier_agent import FrontierAgent, observation_key
 
 class GuardedCognitiveAgent(CognitiveAgent):
-    def __init__(self, seed=42, stall_limit=3):
+    def __init__(self, seed=42, stall_limit=3, object_clicks=False):
         if stall_limit < 1:
             raise ValueError("positive stall limit required")
-        self.frontier = FrontierAgent(seed=seed)
+        self.frontier = FrontierAgent(seed=seed, object_clicks=object_clicks)
         self.stall_limit = stall_limit
         self.stall_count = 0
         self.last_key = None

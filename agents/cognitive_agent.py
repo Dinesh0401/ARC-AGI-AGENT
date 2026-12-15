@@ -25,9 +25,11 @@ class CognitiveAgent(BaseAgentInterface):
         enable_planning: bool = True,
         enable_learning: bool = True,
         trace_file: Optional[str] = "trace.json",
+        adaptive_planning: bool = False,
     ) -> None:
         super().__init__(name=name)
         self.seed = seed
+        self.adaptive_planning = adaptive_planning
         self.enable_memory = enable_memory
         self.enable_world_model = enable_world_model
         self.enable_planning = enable_planning
@@ -47,7 +49,7 @@ class CognitiveAgent(BaseAgentInterface):
         self.hypothesis_agent = HypothesisAgent(self.blackboard)
         self.world_model_agent = WorldModelAgent(self.blackboard, self.hypothesis_agent.prediction_engine)
         self.critic_agent = CriticAgent(self.blackboard)
-        self.planner_agent = PlannerAgent(self.blackboard, self.hypothesis_agent, self.memory_agent, seed=self.seed)
+        self.planner_agent = PlannerAgent(self.blackboard, self.hypothesis_agent, self.memory_agent, seed=self.seed, adaptive=self.adaptive_planning)
         self.executor_agent = ExecutorAgent(self.blackboard)
         self.prediction_engine = self.hypothesis_agent.prediction_engine
         self.hypothesis_engine = self.hypothesis_agent.engine
@@ -82,6 +84,13 @@ class CognitiveAgent(BaseAgentInterface):
         previous_scene = self.blackboard.observations.get('last_scene')
         previous_action = self.blackboard.plans.get('selected_action')
         current_scene = self.blackboard.observations.get('current_scene')
+        if (self.adaptive_planning and self.enable_memory and previous_scene is not None
+                and current_scene is not None and self.planner_agent.last_strategy is not None):
+            # Novelty is an observable proxy, not evidence of reaching the task goal.
+            novel = self.memory.episodic.get_visit_count(current_scene) == 0
+            changed = self.memory.episodic.state_key(previous_scene) != self.memory.episodic.state_key(current_scene)
+            self.planner_agent.strategy.observe(self.planner_agent.last_strategy, float(novel and changed))
+            self.planner_agent.last_strategy = None
         if self.enable_memory and previous_scene is not None and current_scene is not None and previous_action is not None:
             reward = self.history.records[-1].reward if self.history.records else 0.0
             self.memory.episodic.add_experience(previous_scene, previous_action, reward, current_scene)
@@ -100,6 +109,7 @@ class CognitiveAgent(BaseAgentInterface):
             self.critic_agent.run()
         
         if human_action:
+            self.planner_agent.last_strategy = None
             self.blackboard.plans["selected_action"] = human_action
             self.trace_log.log(
                 "HumanController", self.blackboard.current_step, "Override",

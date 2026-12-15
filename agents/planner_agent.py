@@ -5,11 +5,12 @@ from planning import PlanningOrchestrator
 from reasoning.value_function import ValueFunction
 from learning.exploration import CuriosityExplorer
 from reasoning.counterfactual import rank_actions
+from planning.strategy_selector import StrategySelector
 
 class PlannerAgent(BaseAgent):
     """Runs Beam Search and Rollouts to find optimal sequences of actions."""
     
-    def __init__(self, blackboard: Blackboard, hypothesis_agent: Any, memory_agent: Any, seed=None):
+    def __init__(self, blackboard: Blackboard, hypothesis_agent: Any, memory_agent: Any, seed=None, adaptive=False):
         super().__init__("PlannerAgent", blackboard)
         self.goal_generator = GoalGenerator(memory_agent.memory.working, hypothesis_agent.engine)
         self.value_function = ValueFunction(memory_agent.memory.episodic, hypothesis_agent.engine)
@@ -21,6 +22,9 @@ class PlannerAgent(BaseAgent):
         self.planner = PlanningOrchestrator(world_model_transition, self.value_function)
         self.explorer = CuriosityExplorer(memory_agent.memory.episodic, hypothesis_agent.prediction_engine, hypothesis_agent.engine, seed=seed)
         
+        self.adaptive = adaptive
+        self.strategy = StrategySelector(['search', 'explore'])
+        self.last_strategy = None
         self.prediction_engine = hypothesis_agent.prediction_engine
         self.state_history = []
         self.recent_actions = []
@@ -52,6 +56,7 @@ class PlannerAgent(BaseAgent):
         current_scene = self.blackboard.observations.get("current_scene")
         available_actions = self.blackboard.observations.get("available_actions", [])
         
+        self.last_strategy = None
         self.blackboard.plans['selected_action'] = None
         self.blackboard.plans['active_plan'] = None
         if not current_scene:
@@ -73,7 +78,9 @@ class PlannerAgent(BaseAgent):
         
         goals = self.blackboard.goals.get("active_goals", [])
         
-        if enable_search and not is_stalled and goals:
+        eligible = ['search', 'explore'] if enable_search and not is_stalled and goals else ['explore']
+        chosen_strategy = self.strategy.select(eligible) if self.adaptive else eligible[0]
+        if chosen_strategy == 'search':
             top_goal = goals[0]
             self.active_plan = self.planner.generate_plan(current_scene, top_goal, valid_actions)
             
@@ -114,6 +121,9 @@ class PlannerAgent(BaseAgent):
                 selected_action = ranked[0].action
                 self.active_plan = None
                 reasoning.append("High-uncertainty plan deferred for a lower-uncertainty action.")
+        if self.adaptive and selected_action is not None:
+            self.last_strategy = chosen_strategy
+            reasoning.append(f'Strategy selected: {chosen_strategy}; fallback may be used.')
         self.recent_actions.append(selected_action)
         if len(self.recent_actions) > 10:
             self.recent_actions.pop(0)

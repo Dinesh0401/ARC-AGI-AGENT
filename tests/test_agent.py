@@ -34,3 +34,15 @@ def test_random_agent_record_and_reset() -> None:
     assert agent.step_count == 0
     assert len(agent.history.records) == 0
     assert len(agent.observation_history) == 0
+
+
+def test_random_agent_local_rng():
+    import random
+
+    before = random.getstate()
+    first = RandomAgent(seed=91)
+    second = RandomAgent(seed=91)
+    obs = {"available_actions": ["ACTION1", "ACTION2", "ACTION6"], "grid_shape": (3, 5)}
+    for _ in range(20):
+        assert first.choose_action([obs], obs) == second.choose_action([obs], obs)
+    assert random.getstate() == before

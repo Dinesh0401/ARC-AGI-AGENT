@@ -22,9 +22,10 @@ class ARCEnvironment:
         "ACTION7",
     ]
 
-    def __init__(self, game_id: str = "sample_game", grid_size: Tuple[int, int] = (10, 10)) -> None:
+    def __init__(self, game_id: str = "sample_game", grid_size: Tuple[int, int] = (10, 10), seed: Optional[int] = None) -> None:
         self.game_id = game_id
         self.grid_size = grid_size
+        self._rng = np.random.default_rng(seed)
         self.current_step = 0
         self.max_steps = 100
         self.status = "NOT_FINISHED"  # "NOT_FINISHED", "WIN", "GAME_OVER"
@@ -36,7 +37,7 @@ class ARCEnvironment:
         """Reset environment to initial state and return observation dictionary."""
         self.current_step = 0
         self.status = "NOT_FINISHED"
-        self.grid = np.random.randint(0, 16, size=self.grid_size)
+        self.grid = self._rng.integers(0, 16, size=self.grid_size)
         self.prev_grid = None
         return self._get_observation()
 

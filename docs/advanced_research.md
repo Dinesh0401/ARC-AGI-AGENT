@@ -34,3 +34,19 @@ python -m benchmark.sdk_evaluation --game ls20 --budget 100 --output results/sdk
 
 SDK command requires actual SDK installation, game availability and any
 required credentials. No SDK game has been executed in this change.
+
+## Validated results at 886cfe2
+
+CI run 49614299559 passed 122 full-suite tests and 71 targeted tests.
+On the 20-task enhanced maze experiment (seeds 3000–3019), random
+solved 5, generic cognitive 3, adaptive cognitive 7, specialist 20,
+and oracle 20. The adaptive shift condition solved 0/30, like the
+original changed-mapping condition. The new deterministic counterexample
+handling includes blocked motions and accounts for walls and boundaries.
+Its effect must be measured on the new CI run.
+
+MCTS now performs bounded UCT tree search for explicit action and
+observable object-effect goals. Its confidence is heuristic and its
+simulated success is not real-world success. BFS and A* distinguish
+spatial states and enforce node expansion limits. The generic cognitive
+agent still uses its existing beam-search backend by default.

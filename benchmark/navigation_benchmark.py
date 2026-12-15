@@ -6,6 +6,7 @@ import random
 from pathlib import Path
 
 from environment.navigation_task import NavigationTask
+from analysis.failure_diagnosis import diagnose_episode
 
 
 def shortest_path_action(obs):
@@ -62,13 +63,19 @@ def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive
                 agent.on_episode_end()
             rows.append({"seed": episode_seed, "policy": policy, "win": obs["status"] == "WIN",
                          "steps": env.current_step, "optimal_steps": env.optimal_steps,
-                         "invalid_actions": env.invalid_actions})
+                         "invalid_actions": env.invalid_actions,
+                         "diagnosis": diagnose_episode(obs['status'], env.current_step, max_steps, env.invalid_actions)})
     summary = {}
     for policy in policies:
         group = [row for row in rows if row["policy"] == policy]
         wins = sum(row["win"] for row in group)
+        diagnoses = {}
+        for row in group:
+            code = row["diagnosis"]["termination"]
+            diagnoses[code] = diagnoses.get(code, 0) + 1
         summary[policy] = {"wins": wins, "episodes": episodes, "win_rate": wins / episodes,
                            "wilson_95": wilson_interval(wins, episodes),
+                           "termination_counts": diagnoses,
                            "mean_steps": sum(row["steps"] for row in group) / episodes,
                            "mean_efficiency": sum(row["optimal_steps"] / row["steps"]
                                                   if row["win"] else 0 for row in group) / episodes}

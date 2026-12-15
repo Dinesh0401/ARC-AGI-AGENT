@@ -6,11 +6,11 @@ import os
 
 class TraceLog:
     """Manages the hierarchical reasoning traces emitted by agents."""
-    def __init__(self, trace_file: str = "trace.json"):
+    def __init__(self, trace_file: Optional[str] = "trace.json"):
         self.trace_file = trace_file
         self.traces = []
         # Clear the old trace file on init
-        if os.path.exists(self.trace_file):
+        if self.trace_file and os.path.exists(self.trace_file):
             with open(self.trace_file, 'w') as f:
                 json.dump([], f)
 
@@ -29,6 +29,8 @@ class TraceLog:
         self._flush()
 
     def _flush(self):
+        if self.trace_file is None:
+            return
         try:
             with open(self.trace_file, 'w') as f:
                 json.dump(self.traces, f, indent=2)

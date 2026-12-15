@@ -23,12 +23,16 @@ class CognitiveAgent(BaseAgentInterface):
         enable_world_model: bool = True,
         enable_planning: bool = True,
         enable_learning: bool = True,
+        trace_file: Optional[str] = "trace.json",
     ) -> None:
         super().__init__(name=name)
         self.seed = seed
 
         # Multi-Agent Orchestrator Setup
-        self.trace_log = TraceLog()
+        self.trace_log = TraceLog(trace_file=trace_file)
+        self._initialize_pipeline()
+
+    def _initialize_pipeline(self) -> None:
         self.blackboard = Blackboard(self.trace_log)
         
         self.perception_agent = PerceptionAgent(self.blackboard)
@@ -39,20 +43,13 @@ class CognitiveAgent(BaseAgentInterface):
         self.critic_agent = CriticAgent(self.blackboard)
         self.planner_agent = PlannerAgent(self.blackboard, self.hypothesis_agent, self.memory_agent)
         self.executor_agent = ExecutorAgent(self.blackboard)
+        self.prediction_engine = self.hypothesis_agent.prediction_engine
+        self.hypothesis_engine = self.hypothesis_agent.engine
 
     def reset(self) -> None:
         """Reset internal agent memory & state between episodes."""
         super().reset()
-        self.memory_agent.reset()
-        self.blackboard.current_step = 0
-        self.blackboard.plans["banned_actions"].clear()
-        
-        # Reset Blackboard state
-        self.blackboard.observations["latest_frame"] = None
-        self.blackboard.observations["current_scene"] = None
-        self.blackboard.observations["last_scene"] = None
-        self.blackboard.plans["selected_action"] = None
-        self.blackboard.plans["active_plan"] = None
+        self._initialize_pipeline()
 
     def is_done(self, frames: List[Dict[str, Any]], latest_frame: Dict[str, Any]) -> bool:
         """Check if the goal is achieved or if we should terminate."""

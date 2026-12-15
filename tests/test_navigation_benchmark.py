@@ -52,3 +52,11 @@ def test_wilson_interval_and_invalid_configuration():
         run_benchmark(0)
     with pytest.raises(ValueError):
         run_benchmark(max_steps=2)
+
+
+def test_cognitive_navigation_smoke(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    result = run_benchmark(episodes=1, size=2, max_steps=2, include_cognitive=True)
+    assert result["summary"]["cognitive"]["episodes"] == 1
+    assert not (tmp_path / "trace.json").exists()
+    assert all(row["steps"] <= 2 for row in result["episodes"])

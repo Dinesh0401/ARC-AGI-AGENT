@@ -29,24 +29,42 @@ def wilson_interval(wins, total):
     return [max(0.0, center - radius), min(1.0, center + radius)]
 
 
-def run_benchmark(episodes=100, seed=42, size=5, max_steps=20):
+def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive=False):
     if episodes < 1 or size < 2 or max_steps < 2 * (size - 1):
         raise ValueError("positive episodes, size >= 2, and budget >= grid diameter required")
+    policies = ("random", "shortest_path", "cognitive") if include_cognitive else ("random", "shortest_path")
     rows = []
     for episode_seed in range(seed, seed + episodes):
-        for policy in ("random", "shortest_path"):
+        for policy in policies:
             env = NavigationTask(episode_seed, size, max_steps)
             rng = random.Random(episode_seed)
             obs = env.reset()
+            frames = [obs]
+            agent = None
+            if policy == "cognitive":
+                from agents.cognitive_agent import CognitiveAgent
+                agent = CognitiveAgent(seed=episode_seed, trace_file=None)
+                agent.on_episode_start()
             while not obs["done"]:
-                action = (rng.choice(obs["available_actions"]) if policy == "random"
-                          else shortest_path_action(obs))
-                obs, _, _, _ = env.step(action)
+                if agent is not None:
+                    action = agent.choose_action(frames, obs)
+                elif policy == "random":
+                    action = rng.choice(obs["available_actions"])
+                else:
+                    action = shortest_path_action(obs)
+                previous = obs
+                obs, reward, _, info = env.step(action)
+                frames.append(obs)
+                if agent is not None:
+                    agent.record_step(previous, action, reward, info["status"],
+                                      diff_cells=info["diff_cells"], frame=obs["frame"], info=info)
+            if agent is not None:
+                agent.on_episode_end()
             rows.append({"seed": episode_seed, "policy": policy, "win": obs["status"] == "WIN",
                          "steps": env.current_step, "optimal_steps": env.optimal_steps,
                          "invalid_actions": env.invalid_actions})
     summary = {}
-    for policy in ("random", "shortest_path"):
+    for policy in policies:
         group = [row for row in rows if row["policy"] == policy]
         wins = sum(row["win"] for row in group)
         summary[policy] = {"wins": wins, "episodes": episodes, "win_rate": wins / episodes,
@@ -55,7 +73,7 @@ def run_benchmark(episodes=100, seed=42, size=5, max_steps=20):
                            "mean_efficiency": sum(row["optimal_steps"] / row["steps"]
                                                   if row["win"] else 0 for row in group) / episodes}
     return {"task": NavigationTask.game_id, "official_arc_score": False,
-            "config": {"episodes": episodes, "seed": seed, "size": size, "max_steps": max_steps},
+            "config": {"episodes": episodes, "seed": seed, "size": size, "max_steps": max_steps, "include_cognitive": include_cognitive},
             "summary": summary, "episodes": rows}
 
 
@@ -66,8 +84,9 @@ def main():
     parser.add_argument("--size", type=int, default=5)
     parser.add_argument("--max-steps", type=int, default=20)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--include-cognitive", action="store_true")
     args = parser.parse_args()
-    report = run_benchmark(args.episodes, args.seed, args.size, args.max_steps)
+    report = run_benchmark(args.episodes, args.seed, args.size, args.max_steps, args.include_cognitive)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

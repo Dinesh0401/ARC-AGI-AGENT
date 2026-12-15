@@ -105,8 +105,9 @@ def main():
     parser.add_argument("--game", action="append", required=True)
     parser.add_argument("--budget", type=int, default=100)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--repeat-seed", type=int, action="append", default=[])
     parser.add_argument("--adaptive", action="store_true")
-    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded"])
+    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded", "progressive"])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -118,6 +119,7 @@ def main():
     from agents.random_agent import RandomAgent
     from agents.frontier_agent import FrontierAgent
     from agents.guarded_cognitive import GuardedCognitiveAgent
+    from agents.progressive_frontier import ProgressiveFrontierAgent
     # Avoid printing SDK informational messages that can contain anonymous keys.
     import logging
     logging.getLogger("arc_agi").setLevel(logging.WARNING)
@@ -130,28 +132,32 @@ def main():
     rows = []
     errors = 0
     policies = args.policy or (["adaptive"] if args.adaptive else ["cognitive"])
+    seeds = list(dict.fromkeys([args.seed] + args.repeat_seed))
     for game in args.game:
         for policy in policies:
-            if policy == "frontier":
-                agent = FrontierAgent(seed=args.seed)
-            elif policy in ("guarded", "object_guarded"):
-                agent = GuardedCognitiveAgent(seed=args.seed, object_clicks=policy == "object_guarded")
-            elif policy == "random":
-                agent = RandomAgent(seed=args.seed)
-            else:
-                agent = CognitiveAgent(seed=args.seed, trace_file=None, adaptive_planning=policy == "adaptive")
-            try:
-                env = arcade.make(game, render_mode=None)
-                outcome = run_sdk_game(agent, env, encode, args.budget)
-                rows.append({"game": game, "policy": policy, **outcome})
-            except Exception as exc:
-                # Keep completed runs, avoid logging credentials embedded in exception messages.
-                errors += 1
-                rows.append({"game": game, "policy": policy, "termination": "runtime_error",
-                             "error_type": type(exc).__name__, "sdk_win": None})
+            for seed in seeds:
+                if policy == "progressive":
+                    agent = ProgressiveFrontierAgent(seed=seed)
+                elif policy == "frontier":
+                    agent = FrontierAgent(seed=seed)
+                elif policy in ("guarded", "object_guarded"):
+                    agent = GuardedCognitiveAgent(seed=seed, object_clicks=policy == "object_guarded")
+                elif policy == "random":
+                    agent = RandomAgent(seed=seed)
+                else:
+                    agent = CognitiveAgent(seed=seed, trace_file=None, adaptive_planning=policy == "adaptive")
+                try:
+                    env = arcade.make(game, render_mode=None)
+                    outcome = run_sdk_game(agent, env, encode, args.budget)
+                    rows.append({"game": game, "policy": policy, "seed": seed, **outcome})
+                except Exception as exc:
+                    # Keep completed runs, avoid logging credentials embedded in exception messages.
+                    errors += 1
+                    rows.append({"game": game, "policy": policy, "seed": seed, "termination": "runtime_error",
+                                 "error_type": type(exc).__name__, "sdk_win": None})
     report = {"source": "arc_sdk", "official_arc_score": False,
               "note": "SDK terminal outcomes; not an official aggregate scorecard.",
-              "budget": args.budget, "seed": args.seed, "runtime_errors": errors, "games": rows}
+              "budget": args.budget, "seed": args.seed, "seeds": seeds, "runtime_errors": errors, "games": rows}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

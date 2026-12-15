@@ -20,6 +20,8 @@ class HypothesisAgent(BaseAgent):
         current_scene = self.blackboard.observations.get("current_scene")
         last_action = self.blackboard.plans.get("selected_action")
         last_prediction = self.blackboard.predictions.get("predicted_state")
+        if self.blackboard.predictions.get("predicted_action") != last_action:
+            last_prediction = None
         active_plan = self.blackboard.plans.get("active_plan")
         memory = self.blackboard.memory.get("episodic")
         
@@ -31,41 +33,20 @@ class HypothesisAgent(BaseAgent):
             str(last_action), current_scene, last_scene, self.prediction_engine.transition_model
         )
         
-        # 2. Core learning loop for the world model
-        exp = Experience(
-            pre_state=last_scene,
-            action=last_action,
-            prediction=last_prediction,
-            actual_state=current_scene,
-            plan=active_plan,
-        )
-        
-        # We process the experience to extract rules
-        if not hasattr(self, 'learning_loop'):
-            # Memory Agent injects memory into blackboard, so we can access it
-            mock_memory_wrapper = type('obj', (object,), {'memory': self.blackboard.memory})
-            # Wait, LearningLoop takes CognitiveMemory. MemoryAgent has it.
-            # I can just pass memory.episodic if LearningLoop doesn't need all.
-            pass # We'll recreate learning loop dynamically or pass it.
-            # Actually LearningLoop takes full CognitiveMemory. Let's adjust:
-        
-        # The easiest way is to let HypothesisAgent hold the learning loop, but it needs memory.
-        # We'll just manually call prediction_engine.update_from_error
-        # since the LearningLoop just delegates to it!
+        # Compare object union, counting missing and unexpected objects as errors.
         prediction_error = 1.0
-        if last_prediction:
-            diff = 0
-            for obj_id, obj in current_scene.objects.items():
-                if obj_id in last_prediction.objects:
-                    pred_obj = last_prediction.objects[obj_id]
-                    if pred_obj.centroid != obj.centroid or pred_obj.color != obj.color:
-                        diff += 1
-            prediction_error = min(1.0, diff / max(1, len(current_scene.objects)))
-            
+        if last_prediction is not None:
+            actual, predicted = current_scene.objects, last_prediction.objects
+            ids = set(actual) | set(predicted)
+            diff = sum(oid not in actual or oid not in predicted
+                       or actual[oid].centroid != predicted[oid].centroid
+                       or actual[oid].color != predicted[oid].color for oid in ids)
+            prediction_error = diff / max(1, len(ids))
         self.prediction_engine.transition_model.update_from_error(
             str(last_action), prediction_error, current_scene, last_scene
         )
         
+        self.prediction_engine.cache.clear()
         # Write to Blackboard
         self.blackboard.hypotheses["active"] = self.engine.hypotheses
         self.blackboard.hypotheses["verified"] = self.engine.get_verified_hypotheses()

@@ -1,0 +1,29 @@
+name: ARC SDK public experiment
+on:
+  push:
+    branches: ["research/**"]
+    paths:
+      - ".github/workflows/arc-sdk-experiment.yml"
+      - "benchmark/sdk_evaluation.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-sdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt 'arc-agi>=0.9.9'
+      - name: Run public SDK game (anonymous access)
+        env:
+          OPERATION_MODE: NORMAL
+        run: python -m benchmark.sdk_evaluation --game ls20 --budget 40 --adaptive --output results/sdk_run.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-outcomes
+          path: results/sdk_run.json
+          if-no-files-found: error

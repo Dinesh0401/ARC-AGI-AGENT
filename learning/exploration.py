@@ -10,10 +10,11 @@ from reasoning.hypothesis_engine import HypothesisEngine
 class CuriosityExplorer:
     """Exploration module using Information-Theoretic scoring."""
     
-    def __init__(self, memory: EpisodicMemory, prediction_engine: PredictionEngine, hypothesis_engine: Optional[HypothesisEngine] = None):
+    def __init__(self, memory: EpisodicMemory, prediction_engine: PredictionEngine, hypothesis_engine: Optional[HypothesisEngine] = None, seed: Optional[int] = None):
         self.memory = memory
         self.prediction_engine = prediction_engine
         self.hypothesis_engine = hypothesis_engine
+        self._rng = np.random.default_rng(seed)
         
     def choose_action(self, state: SceneGraph, valid_actions: List[Any], last_action: Optional[Any] = None) -> Any:
         """Choose an action that maximizes information gain and uncertainty reduction."""
@@ -32,7 +33,9 @@ class CuriosityExplorer:
                 pred = self.prediction_engine.evaluate_action(state, action_str)
                 if pred and hasattr(pred, 'predicted_state'):
                     predicted_state = pred.predicted_state
-                if hasattr(self.prediction_engine, 'get_uncertainty'):
+                if hasattr(pred, 'uncertainty'):
+                    uncertainty = pred.uncertainty
+                elif hasattr(self.prediction_engine, 'get_uncertainty'):
                     uncertainty = self.prediction_engine.get_uncertainty(state, action_str)
             except Exception:
                 pass
@@ -42,7 +45,7 @@ class CuriosityExplorer:
             novelty = 1.0 / (visit_count + 1)
             
             # 3. Calculate Information Gain based on expected uncertainty reduction
-            info_gain = np.random.uniform(0.0, 0.1) # Small random noise to break ties
+            info_gain = self._rng.uniform(0.0, 0.1) # Small random noise to break ties
             if self.hypothesis_engine:
                 for hyp in self.hypothesis_engine.get_hypotheses_for_action(action_str):
                     # Maximum uncertainty is when confidence is 0.5
@@ -71,10 +74,10 @@ class CuriosityExplorer:
                     penalty -= 5.0
                     
             # Deep loop penalty (has this predicted state been visited recently?)
-            if hasattr(self.memory, 'get_recent_states'):
+            if hasattr(self.memory, "get_recent_states") and hasattr(self.memory, "state_key"):
                 recent_hashes = self.memory.get_recent_states(limit=5)
                 # Compute hash of predicted_state
-                pred_hash = "|".join(sorted(f"{oid}:{obj.color}:{obj.centroid}" for oid, obj in predicted_state.objects.items()))
+                pred_hash = self.memory.state_key(predicted_state)
                 if pred_hash in recent_hashes:
                     penalty -= 10.0
                     
@@ -85,4 +88,4 @@ class CuriosityExplorer:
         max_score = max(action_scores)
         best_actions = [a for a, s in zip(valid_actions, action_scores) if s == max_score]
             
-        return np.random.choice(best_actions)
+        return best_actions[int(self._rng.integers(len(best_actions)))]

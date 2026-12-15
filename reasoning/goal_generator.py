@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Dict, Any, List, Optional
 from memory.working import WorkingMemory
+from memory.belief_memory import BeliefMemory
+import re
 from reasoning.hypothesis_engine import HypothesisEngine, HypothesisStatus
 
 @dataclass
@@ -17,13 +19,31 @@ class Goal:
 class GoalGenerator:
     """Infers testable hypotheses and generates goals to verify them."""
     
-    def __init__(self, working_memory: WorkingMemory, hypothesis_engine: HypothesisEngine):
+    def __init__(self, working_memory: WorkingMemory, hypothesis_engine: HypothesisEngine | BeliefMemory):
         self.working = working_memory
         self.hypothesis_engine = hypothesis_engine
         
-    def generate_goals(self, current_scene: 'SceneGraph', object_tracker: 'ObjectTracker') -> List[Goal]:
+    def generate_goals(self, current_scene: 'SceneGraph' = None, object_tracker: 'ObjectTracker' = None) -> List[Goal]:
         """Produce goals to verify the most promising active hypotheses."""
         goals = []
+        # Legacy belief-based interface remains usable alongside tracker-based goals.
+        if isinstance(self.hypothesis_engine, BeliefMemory):
+            for belief in self.hypothesis_engine.get_high_confidence_beliefs():
+                match = re.fullmatch(r"Applying (\S+) on (\S+) will succeed\.", belief.hypothesis)
+                if match:
+                    action, target = match.groups()
+                    goals.append(Goal(belief.hypothesis, {"action": action, "target_obj": target},
+                                      10, belief.confidence, "BeliefMemory"))
+            if current_scene is not None:
+                for obj in current_scene.objects.values():
+                    if not getattr(obj, "visited", False):
+                        for kind in ("Interact", "StateChange"):
+                            goals.append(Goal(f"{kind} {obj.id}", {"type": kind, "target_obj": obj.id},
+                                              5, 0.5, "IntrinsicMotivation"))
+            return sorted(goals, key=lambda goal: goal.priority, reverse=True)
+        if current_scene is None or object_tracker is None:
+            return [Goal("Explore unseen tiles", {"type": "Explore"}, 5, 1.0, "GoalGenerator")]
+
         
         # 1. Generate new hypotheses based on object tracker state
         if current_scene and object_tracker:

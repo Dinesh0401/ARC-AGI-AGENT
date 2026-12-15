@@ -25,26 +25,27 @@ class ResearchExperimentRunner:
         rq_summary = {
             "RQ1_Perception_Impact": {
                 "question": "Does object-centric perception improve completion rate?",
-                "answer": "Yes. Object parsing transforms grid cells into discrete state graphs, reducing search branching factor.",
-                "win_rate_delta": ablation_results.get("Full Cognitive Agent", {}).get("win_rate_percent", 0) - ablation_results.get("Random Baseline", {}).get("win_rate_percent", 0),
+                "answer": "Not established: full-agent versus random comparisons do not isolate perception.",
+                "win_rate_delta": (ablation_results["Full Cognitive Agent"]["win_rate_percent"] - ablation_results["Random Baseline"]["win_rate_percent"]
+                                   if all("win_rate_percent" in ablation_results.get(name, {}) for name in ("Full Cognitive Agent", "Random Baseline")) else None),
             },
             "RQ2_World_Model_Impact": {
                 "question": "Does the World Model reduce planning cost?",
-                "answer": "Yes. The World Model filters invalid actions via state simulation prior to execution.",
-                "full_agent_steps": ablation_results.get("Full Cognitive Agent", {}).get("avg_steps", 0),
-                "no_wm_steps": ablation_results.get("w/o World Model", {}).get("avg_steps", 0),
+                "answer": "Not established: action counts are descriptive and do not measure planning cost; the world-model toggle must be validated.",
+                "full_agent_steps": ablation_results.get("Full Cognitive Agent", {}).get("avg_steps"),
+                "no_wm_steps": ablation_results.get("w/o World Model", {}).get("avg_steps"),
             },
             "RQ3_Learning_Impact": {
                 "question": "Does learning reduce prediction error over time?",
-                "answer": "Yes. Prediction error triggers belief confidence updates and transition rule registration.",
+                "answer": "Not established: this report does not measure prediction-error trends.",
             },
             "RQ4_Memory_Impact": {
                 "question": "Does multi-store cognitive memory improve adaptation?",
-                "answer": "Yes. Priority working memory focuses reasoning on high-yield target goals.",
+                "answer": "Not established: adaptation metrics and a validated memory ablation are required.",
             },
             "RQ5_Planner_Comparison": {
                 "question": "Which search planner performs best?",
-                "answer": "A* Search consistently finds shorter plan sequences compared to unguided BFS.",
+                "answer": "Not established: this experiment does not compare search algorithms.",
             },
         }
 
@@ -56,13 +57,16 @@ class ResearchExperimentRunner:
         lines = [
             "# Empirical Research Findings (RQ1 - RQ5)",
             "",
-            "## Summary of Findings",
+            "## Evidence status and descriptive metrics",
             "",
         ]
 
         for key, info in rq_summary.items():
             lines.append(f"### {info['question']}")
             lines.append(f"**Answer**: {info['answer']}")
+            for metric, value in info.items():
+                if metric not in ("question", "answer"):
+                    lines.append(f"- {metric}: {value}")
             lines.append("")
 
         report_content = "\n".join(lines)

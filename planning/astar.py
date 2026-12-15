@@ -1,4 +1,5 @@
 import heapq
+from itertools import count
 from typing import List, Callable, Optional
 from perception.scene_graph import SceneGraph
 from reasoning.goal_generator import Goal
@@ -15,12 +16,13 @@ class AStarPlanner(Planner):
     
     def plan(self, initial_state: SceneGraph, goal: Goal, available_actions: List[str]) -> Optional[Plan]:
         initial_hash = self._state_hash(initial_state)
-        pq = [(0 + heuristic_distance(initial_state, goal), 0, [], initial_hash, initial_state)]
+        serial = count()
+        pq = [(heuristic_distance(initial_state, goal), 0, next(serial), [], initial_hash, initial_state)]
         visited = set()
         nodes_explored = 0
         
-        while pq:
-            f_score, g_score, path, state_hash, current_state = heapq.heappop(pq)
+        while pq and nodes_explored < self.max_nodes:
+            f_score, g_score, _, path, state_hash, current_state = heapq.heappop(pq)
             nodes_explored += 1
             
             if self._is_goal_met(current_state, goal, path):
@@ -47,13 +49,13 @@ class AStarPlanner(Planner):
                 if next_hash not in visited:
                     new_g = g_score + evaluate_cost(action, current_state)
                     new_h = heuristic_distance(next_state, goal)
-                    heapq.heappush(pq, (new_g + new_h, new_g, path + [action], next_hash, next_state))
+                    heapq.heappush(pq, (new_g + new_h, new_g, next(serial), path + [action], next_hash, next_state))
                     
         return None
 
     @staticmethod
     def _state_hash(state: SceneGraph) -> str:
-        parts = sorted(f"{oid}:{obj.color}:{obj.centroid}" for oid, obj in state.objects.items())
+        parts = sorted(f"{oid}:{obj.color}:{obj.centroid}:{tuple(sorted(obj.pixels))}" for oid, obj in state.objects.items())
         return "|".join(parts)
 
     def _is_goal_met(self, state: SceneGraph, goal: Goal, path: List[str]) -> bool:

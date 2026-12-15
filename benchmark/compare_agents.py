@@ -18,16 +18,17 @@ def compare_agents(
     seed: int = 42,
 ) -> Dict[str, Dict[str, Any]]:
     """Run head-to-head comparison between RandomAgent and CognitiveAgent."""
-    env = ARCEnvironment(game_id=game_id)
+    random_env = ARCEnvironment(game_id=game_id, seed=seed)
+    cognitive_env = ARCEnvironment(game_id=game_id, seed=seed)
 
     # 1. Evaluate RandomAgent
     random_agent = RandomAgent(name="RandomAgent-Baseline", seed=seed)
-    runner_random = BenchmarkRunner(agent=random_agent, env=env)
+    runner_random = BenchmarkRunner(agent=random_agent, env=random_env)
     res_random = runner_random.run_benchmark(num_episodes=num_episodes, max_steps=max_steps)
 
     # 2. Evaluate CognitiveAgent
     cognitive_agent = CognitiveAgent(name="CognitiveAgent-FullPipeline", seed=seed)
-    runner_cog = BenchmarkRunner(agent=cognitive_agent, env=env)
+    runner_cog = BenchmarkRunner(agent=cognitive_agent, env=cognitive_env)
     res_cog = runner_cog.run_benchmark(num_episodes=num_episodes, max_steps=max_steps)
 
     comparison = {
@@ -72,11 +73,13 @@ def main() -> None:
         help="Environment Game ID",
     )
 
+    parser.add_argument("--seed", type=int, default=42, help="Initial environment and agent seed")
     args = parser.parse_args()
     compare_agents(
         num_episodes=args.episodes,
         max_steps=args.max_steps,
         game_id=args.game,
+        seed=args.seed,
     )
 
 

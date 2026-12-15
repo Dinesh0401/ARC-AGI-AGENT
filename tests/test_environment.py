@@ -24,3 +24,17 @@ def test_environment_step() -> None:
     assert isinstance(reward, float)
     assert isinstance(done, bool)
     assert info["game_id"] == "test_game"
+
+
+def test_environment_local_seed_stream():
+    import numpy as np
+
+    first = ARCEnvironment(grid_size=(5, 5), seed=91)
+    second = ARCEnvironment(grid_size=(5, 5), seed=91)
+    before = np.random.get_state()
+    for _ in range(3):
+        assert first.reset()["frame"] == second.reset()["frame"]
+    after = np.random.get_state()
+    assert before[0] == after[0]
+    assert np.array_equal(before[1], after[1])
+    assert before[2:] == after[2:]

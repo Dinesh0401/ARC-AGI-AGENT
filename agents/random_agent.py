@@ -20,8 +20,7 @@ class RandomAgent(BaseAgent):
         super().__init__(name=name)
         self.seed = seed
         self.action_weights = action_weights
-        if seed is not None:
-            random.seed(seed)
+        self._rng = random.Random(seed)
 
     def is_done(self, frames: List[Dict[str, Any]], latest_frame: Dict[str, Any]) -> bool:
         return False
@@ -46,16 +45,16 @@ class RandomAgent(BaseAgent):
         if not available_actions:
             chosen = "ACTION1"
         elif not self.action_weights:
-            chosen = random.choice(available_actions)
+            chosen = self._rng.choice(available_actions)
         else:
             weights = [self.action_weights.get(act, 1.0) for act in available_actions]
-            chosen = random.choices(available_actions, weights=weights, k=1)[0]
+            chosen = self._rng.choices(available_actions, weights=weights, k=1)[0]
 
         # Handle complex coordinate action (ACTION6)
         if chosen == "ACTION6":
             h, w = grid_shape[0], grid_shape[1]
-            rand_x = random.randint(0, max(0, w - 1))
-            rand_y = random.randint(0, max(0, h - 1))
+            rand_x = self._rng.randint(0, max(0, w - 1))
+            rand_y = self._rng.randint(0, max(0, h - 1))
             chosen = f"ACTION6({rand_x},{rand_y})"
 
         return ActionAdapter.to_game_action(chosen)

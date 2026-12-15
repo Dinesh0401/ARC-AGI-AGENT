@@ -58,11 +58,17 @@ class CognitiveAgent(BaseAgentInterface):
         self._rng = random.Random(self.seed)
         self._initialize_pipeline()
 
+    @property
+    def memory(self):
+        """Expose current pipeline memory to legacy evaluation consumers."""
+        return self.memory_agent.memory
+
     def is_done(self, frames: List[Dict[str, Any]], latest_frame: Dict[str, Any]) -> bool:
         """Check if the goal is achieved or if we should terminate."""
-        if self.memory_agent.memory.knowledge_base.facts.get("solved", False):
+        if latest_frame.get("done") or latest_frame.get("status") in ("WIN", "GAME_OVER"):
             return True
-        return False
+        solved = self.memory.knowledge_base.facts.get("solved", False)
+        return solved.get("value") is True if isinstance(solved, dict) else solved is True
 
     def choose_action(self, frames: List[Dict[str, Any]], latest_frame: Dict[str, Any], human_action: Optional[str] = None) -> Any:
         """Execute Multi-Agent Pipeline via True Blackboard Architecture."""

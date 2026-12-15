@@ -23,6 +23,9 @@ class GoalAgent(BaseAgent):
         
         # Write to Blackboard
         self.blackboard.goals["active_goals"] = goals
+        if goals and working_memory is not None:
+            working_memory.add_thought(goals[0].description, priority=goals[0].priority,
+                                       metadata={"source": "goal_selection"})
         
         reasoning = []
         if goals:

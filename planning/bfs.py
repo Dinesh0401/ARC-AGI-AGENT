@@ -1,3 +1,4 @@
+from collections import deque
 from typing import List, Callable, Optional
 from perception.scene_graph import SceneGraph
 from reasoning.goal_generator import Goal
@@ -12,13 +13,13 @@ class BFSPlanner(Planner):
         self.max_nodes = max_nodes
     
     def plan(self, initial_state: SceneGraph, goal: Goal, available_actions: List[str]) -> Optional[Plan]:
-        queue = [(initial_state, [])]
+        queue = deque([(initial_state, [])])
         visited = set()
         visited.add(self._state_hash(initial_state))
         nodes_explored = 0
         
-        while queue:
-            current_state, path = queue.pop(0)
+        while queue and nodes_explored < self.max_nodes:
+            current_state, path = queue.popleft()
             nodes_explored += 1
             
             if self._is_goal_met(current_state, initial_state, goal, path):
@@ -46,7 +47,7 @@ class BFSPlanner(Planner):
 
     @staticmethod
     def _state_hash(state: SceneGraph) -> str:
-        parts = sorted(f"{oid}:{obj.color}" for oid, obj in state.objects.items())
+        parts = sorted(f"{oid}:{obj.color}:{obj.centroid}:{tuple(sorted(obj.pixels))}" for oid, obj in state.objects.items())
         return "|".join(parts)
 
     def _is_goal_met(self, state: SceneGraph, initial_state: SceneGraph, goal: Goal, path: List[str]) -> bool:

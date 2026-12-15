@@ -1,7 +1,7 @@
 import json
 import time
 from typing import Any, Dict, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 import os
 
 class TraceLog:
@@ -18,7 +18,7 @@ class TraceLog:
         trace_entry = {
             "step": step,
             "state_hash": state_hash,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "agent": agent_name,
             "action": action_type,
             "confidence": confidence,

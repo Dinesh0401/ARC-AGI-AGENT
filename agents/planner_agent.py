@@ -46,7 +46,7 @@ class PlannerAgent(BaseAgent):
             
         return is_stalled
 
-    def run(self) -> None:
+    def run(self, enable_search: bool = True) -> None:
         current_scene = self.blackboard.observations.get("current_scene")
         available_actions = self.blackboard.observations.get("available_actions", [])
         
@@ -62,13 +62,15 @@ class PlannerAgent(BaseAgent):
             if not valid_actions:
                 valid_actions = ["ACTION1", "ACTION2", "ACTION3", "ACTION4"]
                 
+        if not enable_search:
+            self.active_plan = None
         selected_action = None
         reasoning = []
         conf = 0.5
         
         goals = self.blackboard.goals.get("active_goals", [])
         
-        if not is_stalled and goals:
+        if enable_search and not is_stalled and goals:
             top_goal = goals[0]
             self.active_plan = self.planner.generate_plan(current_scene, top_goal, valid_actions)
             

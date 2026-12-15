@@ -74,3 +74,34 @@ def test_research_report_does_not_infer_causality(tmp_path, monkeypatch):
     report = runner.rq_report_path.read_text(encoding="utf-8")
     assert "win_rate_delta: -25" in report
     assert "Yes." not in report
+
+
+def test_learning_toggle_skips_learning_and_critique(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    agent = CognitiveAgent(enable_learning=False, trace_file=None)
+    def unexpected():
+        pytest.fail("disabled learning stage executed")
+    monkeypatch.setattr(agent.hypothesis_agent, "run", unexpected)
+    monkeypatch.setattr(agent.critic_agent, "run", unexpected)
+    agent.choose_action([], {"frame": [[0, 1], [2, 0]], "available_actions": ["ACTION1"]})
+
+
+def test_world_model_toggle_uses_model_free_fallback(monkeypatch):
+    agent = CognitiveAgent(enable_world_model=False, trace_file=None)
+    def unexpected(*args, **kwargs):
+        pytest.fail("disabled model-dependent stage executed")
+    for stage in (agent.world_model_agent, agent.hypothesis_agent, agent.planner_agent):
+        monkeypatch.setattr(stage, "run", unexpected)
+    assert agent.choose_action([], {"frame": [[0, 1], [2, 0]],
+                                    "available_actions": ["ACTION2"]}) == "ACTION2"
+
+
+def test_planning_toggle_passes_search_flag(monkeypatch):
+    agent = CognitiveAgent(enable_planning=False, trace_file=None)
+    calls = []
+    def fake_run(enable_search=True):
+        calls.append(enable_search)
+        agent.blackboard.plans["selected_action"] = "ACTION1"
+    monkeypatch.setattr(agent.planner_agent, "run", fake_run)
+    agent.choose_action([], {"frame": [[0, 1], [2, 0]], "available_actions": ["ACTION1"]})
+    assert calls == [False]

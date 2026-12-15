@@ -95,7 +95,7 @@ class AblationStudyRunner:
                 "## Findings & Module Impact",
                 "",
                 "- Configuration differences are descriptive, not evidence of individual module effects.",
-                "- Module-disable behavior and matched environment seeds must be validated before attributing effects.",
+                "- Module toggles are implemented, but the world-model condition also disables model-based planning and learning; memory retains current-observation state. Verify interventions and matched task seeds before attributing effects.",
                 "- The current sample environment has no winning condition; its win rates cannot measure task completion ability.",
                 "",
                 "---",

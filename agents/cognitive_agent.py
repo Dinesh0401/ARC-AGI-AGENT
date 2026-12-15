@@ -1,5 +1,6 @@
 """Cognitive Agent integrating Perception, Memory, Reasoning, World Model, Planning, and Learning via Multi-Agent System."""
 
+import random
 from typing import Any, Dict, List, Optional
 from agents.base import BaseAgent as BaseAgentInterface
 from agents.multi_agent_system import Blackboard, TraceLog
@@ -27,6 +28,11 @@ class CognitiveAgent(BaseAgentInterface):
     ) -> None:
         super().__init__(name=name)
         self.seed = seed
+        self.enable_memory = enable_memory
+        self.enable_world_model = enable_world_model
+        self.enable_planning = enable_planning
+        self.enable_learning = enable_learning
+        self._rng = random.Random(seed)
 
         # Multi-Agent Orchestrator Setup
         self.trace_log = TraceLog(trace_file=trace_file)
@@ -66,11 +72,21 @@ class CognitiveAgent(BaseAgentInterface):
         
         # Sequential Agent Execution
         self.perception_agent.run()
+        if not self.enable_memory:
+            # Keep only current-observation memory required by downstream interfaces.
+            self.memory_agent.reset()
+            self.planner_agent.state_history.clear()
+            self.planner_agent.recent_actions.clear()
+            self.planner_agent.active_plan = None
+            self.blackboard.plans['banned_actions'].clear()
         self.memory_agent.run()
+        self.blackboard.hypotheses['engine'] = self.hypothesis_agent.engine
         self.goal_agent.run()
-        self.hypothesis_agent.run()
-        self.world_model_agent.run()
-        self.critic_agent.run()
+        if self.enable_world_model and self.enable_learning:
+            self.hypothesis_agent.run()
+            self.critic_agent.run()
+        if self.enable_world_model:
+            self.world_model_agent.run()
         
         if human_action:
             self.blackboard.plans["selected_action"] = human_action
@@ -80,7 +96,14 @@ class CognitiveAgent(BaseAgentInterface):
             )
             game_action = self.executor_agent.run()
         else:
-            self.planner_agent.run()
+            if not self.enable_world_model:
+                # All current planning/exploration implementations query a model.
+                valid = [x for x in latest_frame.get('available_actions', [])
+                         if isinstance(x, str) and x != 'RESET']
+                self.blackboard.plans['selected_action'] = self._rng.choice(valid) if valid else None
+                self.blackboard.plans['active_plan'] = None
+            else:
+                self.planner_agent.run(enable_search=self.enable_planning)
             game_action = self.executor_agent.run()
         
         # Advance State

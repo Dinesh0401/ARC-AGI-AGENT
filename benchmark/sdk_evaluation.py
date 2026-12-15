@@ -8,6 +8,7 @@ from pathlib import Path
 from collections import Counter
 from agents.frontier_agent import observation_key, candidate_actions
 from integration.observation import normalize_frame
+from agents.effect_guided_agent import final_key
 
 
 def normalize_action_name(action):
@@ -68,6 +69,7 @@ def run_sdk_game(agent, env, encode_action, budget):
     frames = [obs]
     actions = []
     visits = Counter({observation_key(obs): 1})
+    final_visits = Counter({final_key(obs): 1})
     transitions = []
     termination = "budget_exhausted"
     for _ in range(budget):
@@ -85,8 +87,11 @@ def run_sdk_game(agent, env, encode_action, budget):
         agent.record_step(obs, action, reward, nxt["status"], frame=nxt["frame"])
         before_key, after_key = observation_key(obs), observation_key(nxt)
         visits[after_key] += 1
+        stable_before, stable_after = final_key(obs), final_key(nxt)
+        final_visits[stable_after] += 1
         transitions.append({"action": action, "changed": before_key != after_key,
                             "new_state": visits[after_key] == 1,
+                            "final_frame_changed": stable_before != stable_after,
                             "levels_completed": nxt.get("levels_completed")})
         actions.append(action)
         obs = nxt
@@ -97,7 +102,9 @@ def run_sdk_game(agent, env, encode_action, budget):
     return {"status": obs["status"], "steps": len(actions), "actions": actions,
             "termination": termination, "sdk_win": obs["status"] == "WIN",
             "unique_observations": len(visits), "changed_steps": sum(t["changed"] for t in transitions),
-            "levels_completed": obs.get("levels_completed"), "transitions": transitions}
+            "levels_completed": obs.get("levels_completed"), "transitions": transitions,
+            "unique_final_frames": len(final_visits),
+            "final_frame_changed_steps": sum(t["final_frame_changed"] for t in transitions)}
 
 
 def main():
@@ -107,7 +114,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--repeat-seed", type=int, action="append", default=[])
     parser.add_argument("--adaptive", action="store_true")
-    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded", "progressive"])
+    parser.add_argument("--policy", action="append", choices=["random", "cognitive", "adaptive", "frontier", "guarded", "object_guarded", "progressive", "effect_guided"])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -120,6 +127,7 @@ def main():
     from agents.frontier_agent import FrontierAgent
     from agents.guarded_cognitive import GuardedCognitiveAgent
     from agents.progressive_frontier import ProgressiveFrontierAgent
+    from agents.effect_guided_agent import EffectGuidedAgent
     # Avoid printing SDK informational messages that can contain anonymous keys.
     import logging
     logging.getLogger("arc_agi").setLevel(logging.WARNING)
@@ -136,7 +144,9 @@ def main():
     for game in args.game:
         for policy in policies:
             for seed in seeds:
-                if policy == "progressive":
+                if policy == "effect_guided":
+                    agent = EffectGuidedAgent(seed=seed)
+                elif policy == "progressive":
                     agent = ProgressiveFrontierAgent(seed=seed)
                 elif policy == "frontier":
                     agent = FrontierAgent(seed=seed)

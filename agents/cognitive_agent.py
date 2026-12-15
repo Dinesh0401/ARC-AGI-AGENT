@@ -45,7 +45,7 @@ class CognitiveAgent(BaseAgentInterface):
         self.memory_agent = MemoryAgent(self.blackboard)
         self.goal_agent = GoalAgent(self.blackboard)
         self.hypothesis_agent = HypothesisAgent(self.blackboard)
-        self.world_model_agent = WorldModelAgent(self.blackboard)
+        self.world_model_agent = WorldModelAgent(self.blackboard, self.hypothesis_agent.prediction_engine)
         self.critic_agent = CriticAgent(self.blackboard)
         self.planner_agent = PlannerAgent(self.blackboard, self.hypothesis_agent, self.memory_agent)
         self.executor_agent = ExecutorAgent(self.blackboard)
@@ -85,8 +85,6 @@ class CognitiveAgent(BaseAgentInterface):
         if self.enable_world_model and self.enable_learning:
             self.hypothesis_agent.run()
             self.critic_agent.run()
-        if self.enable_world_model:
-            self.world_model_agent.run()
         
         if human_action:
             self.blackboard.plans["selected_action"] = human_action
@@ -106,6 +104,9 @@ class CognitiveAgent(BaseAgentInterface):
                 self.planner_agent.run(enable_search=self.enable_planning)
             game_action = self.executor_agent.run()
         
+        if self.enable_world_model:
+            self.world_model_agent.run()
+
         # Advance State
         self.blackboard.observations["last_scene"] = self.blackboard.observations["current_scene"]
         

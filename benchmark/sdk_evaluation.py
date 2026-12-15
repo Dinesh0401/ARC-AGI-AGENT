@@ -1,6 +1,8 @@
 """Optional SDK-backed evaluation. No local mock is substituted for an SDK game."""
 import argparse
 import json
+import numpy as np
+from numbers import Integral
 from pathlib import Path
 from collections import Counter
 from agents.frontier_agent import observation_key, candidate_actions
@@ -32,7 +34,7 @@ def normalize_observation(obs):
     if frame is None:
         raise ValueError("observation has no grid")
     data["frame"] = normalize_frame(frame)
-    data["grid_shape"] = list(__import__("numpy").asarray(data["frame"]).shape[-2:])
+    data["grid_shape"] = list(np.asarray(data["frame"]).shape[-2:])
     if data.get("levels_completed") is not None:
         data["levels_completed"] = int(data["levels_completed"])
     data["available_actions"] = [normalize_action_name(a)
@@ -40,6 +42,21 @@ def normalize_observation(obs):
     status = data.get("status", data.get("state", "NOT_FINISHED"))
     data["status"] = getattr(status, "name", str(status).split(".")[-1])
     return data
+
+
+def valid_sdk_action(action, obs):
+    available = obs["available_actions"]
+    if isinstance(action, str):
+        return action in available and action not in ("RESET", "ACTION6")
+    if not isinstance(action, tuple) or len(action) != 3:
+        return False
+    name, x, y = action
+    if name != "ACTION6" or name not in available:
+        return False
+    if any(isinstance(v, bool) or not isinstance(v, Integral) for v in (x, y)):
+        return False
+    h, w = obs["grid_shape"]
+    return 0 <= x < w and 0 <= y < h
 
 
 def run_sdk_game(agent, env, encode_action, budget):
@@ -56,16 +73,11 @@ def run_sdk_game(agent, env, encode_action, budget):
         if obs["status"] in ("WIN", "GAME_OVER"):
             break
         action = agent.choose_action(frames, obs)
-        name = action[0] if isinstance(action, tuple) else action
-        if name not in obs["available_actions"] or name == "RESET":
+        if not valid_sdk_action(action, obs):
             termination = "invalid_agent_action"
             break
-        if name == "ACTION6" and not (isinstance(action, tuple) and len(action) == 3):
-            termination = "invalid_agent_action"
-            break
-        if isinstance(action, tuple) and name != "ACTION6":
-            termination = "invalid_agent_action"
-            break
+        if isinstance(action, tuple):
+            action = (action[0], int(action[1]), int(action[2]))
         encoded, data = encode_action(action)
         nxt = normalize_observation(env.step(encoded, data=data))
         reward = float(nxt.get("reward", 0))

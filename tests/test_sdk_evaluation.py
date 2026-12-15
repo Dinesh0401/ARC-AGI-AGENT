@@ -48,3 +48,12 @@ def test_sdk_nested_numpy_frames_are_snapshotted():
     key = observation_key(result)
     frame[0][0, 0] = 9
     assert observation_key(result) == key
+
+
+def test_sdk_rejects_invalid_click_coordinates_and_reset():
+    from benchmark.sdk_evaluation import valid_sdk_action
+    obs = normalize_observation({"frame": [[0]*5]*3, "available_actions": [0, 1, 6]})
+    assert valid_sdk_action(("ACTION6", 4, 2), obs)
+    assert valid_sdk_action("ACTION1", obs)
+    for action in [("ACTION6", 5, 2), ("ACTION6", -1, 0), ("ACTION6", True, 0), ("ACTION6", 1.5, 0), (), ("ACTION1", 0, 0), "ACTION6", "RESET", None]:
+        assert not valid_sdk_action(action, obs)

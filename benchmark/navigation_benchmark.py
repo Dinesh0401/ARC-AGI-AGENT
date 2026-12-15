@@ -6,6 +6,7 @@ import random
 from pathlib import Path
 
 from environment.navigation_task import NavigationTask
+from environment.maze_task import MazeTask, maze_oracle
 from analysis.failure_diagnosis import diagnose_episode
 
 
@@ -30,14 +31,15 @@ def wilson_interval(wins, total):
     return [max(0.0, center - radius), min(1.0, center + radius)]
 
 
-def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive=False):
+def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive=False, walls=0):
     if episodes < 1 or size < 2 or max_steps < 2 * (size - 1):
         raise ValueError("positive episodes, size >= 2, and budget >= grid diameter required")
     policies = ("random", "shortest_path", "cognitive") if include_cognitive else ("random", "shortest_path")
     rows = []
     for episode_seed in range(seed, seed + episodes):
         for policy in policies:
-            env = NavigationTask(episode_seed, size, max_steps)
+            env = (MazeTask(episode_seed, size, max_steps, walls) if walls else
+                   NavigationTask(episode_seed, size, max_steps))
             rng = random.Random(episode_seed)
             obs = env.reset()
             frames = [obs]
@@ -52,7 +54,7 @@ def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive
                 elif policy == "random":
                     action = rng.choice(obs["available_actions"])
                 else:
-                    action = shortest_path_action(obs)
+                    action = maze_oracle(obs) if walls else shortest_path_action(obs)
                 previous = obs
                 obs, reward, _, info = env.step(action)
                 frames.append(obs)
@@ -79,8 +81,8 @@ def run_benchmark(episodes=100, seed=42, size=5, max_steps=20, include_cognitive
                            "mean_steps": sum(row["steps"] for row in group) / episodes,
                            "mean_efficiency": sum(row["optimal_steps"] / row["steps"]
                                                   if row["win"] else 0 for row in group) / episodes}
-    return {"task": NavigationTask.game_id, "official_arc_score": False,
-            "config": {"episodes": episodes, "seed": seed, "size": size, "max_steps": max_steps, "include_cognitive": include_cognitive},
+    return {"task": MazeTask.game_id if walls else NavigationTask.game_id, "official_arc_score": False,
+            "config": {"episodes": episodes, "seed": seed, "size": size, "max_steps": max_steps, "include_cognitive": include_cognitive, "walls": walls},
             "summary": summary, "episodes": rows}
 
 
@@ -92,8 +94,9 @@ def main():
     parser.add_argument("--max-steps", type=int, default=20)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--include-cognitive", action="store_true")
+    parser.add_argument("--walls", type=int, default=0)
     args = parser.parse_args()
-    report = run_benchmark(args.episodes, args.seed, args.size, args.max_steps, args.include_cognitive)
+    report = run_benchmark(args.episodes, args.seed, args.size, args.max_steps, args.include_cognitive, args.walls)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

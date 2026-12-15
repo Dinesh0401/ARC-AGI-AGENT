@@ -11,6 +11,7 @@ on:
       - "agents/cognitive_agent.py"
       - "perception/click_candidates.py"
       - "agents/progressive_frontier.py"
+      - "agents/effect_guided_agent.py"
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
       - name: Compare public SDK policies (anonymous access)
         env:
           OPERATION_MODE: NORMAL
-        run: python -m benchmark.sdk_evaluation --game ft09 --budget 100 --repeat-seed 43 --policy random --policy object_guarded --policy progressive --output results/sdk_run.json
+        run: python -m benchmark.sdk_evaluation --game ft09 --game ls20 --budget 100 --repeat-seed 43 --policy random --policy progressive --policy effect_guided --output results/sdk_run.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

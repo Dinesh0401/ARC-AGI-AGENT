@@ -57,3 +57,15 @@ def test_sdk_rejects_invalid_click_coordinates_and_reset():
     assert valid_sdk_action("ACTION1", obs)
     for action in [("ACTION6", 5, 2), ("ACTION6", -1, 0), ("ACTION6", True, 0), ("ACTION6", 1.5, 0), (), ("ACTION1", 0, 0), "ACTION6", "RESET", None]:
         assert not valid_sdk_action(action, obs)
+
+
+def test_sdk_metrics_separate_animation_and_final_frame_changes():
+    class AnimatedEnv(FakeEnv):
+        def reset(self):
+            return {"frame":[[[0]],[[1]]],"available_actions":["ACTION1"],"status":"NOT_FINISHED"}
+        def step(self,action,data=None):
+            return {"frame":[[[2]],[[1]]],"available_actions":[],"status":"WIN"}
+    result = run_sdk_game(FakeAgent(),AnimatedEnv(),lambda a:(a,None),3)
+    assert result["unique_observations"] == 2
+    assert result["unique_final_frames"] == 1
+    assert result["final_frame_changed_steps"] == 0

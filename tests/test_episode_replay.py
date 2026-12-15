@@ -1,7 +1,15 @@
 import pytest
 from analysis.episode_replay import EpisodeReplay,replay_frame
 from benchmark.sdk_evaluation import run_sdk_game
-from tests.test_sdk_evaluation import FakeAgent,FakeEnv
+class FakeAgent:
+    def on_episode_start(self): pass
+    def on_episode_end(self): pass
+    def choose_action(self,frames,obs): return "ACTION1"
+    def record_step(self,*args,**kwargs): pass
+
+class FakeEnv:
+    def reset(self): return {"frame":[[1]],"available_actions":["ACTION1"],"status":"NOT_FINISHED"}
+    def step(self,action,data=None): return {"frame":[[2]],"available_actions":[],"status":"WIN"}
 
 def test_replay_deduplicates_and_verifies_frames():
     obs={"frame":[[1,2]],"status":"NOT_FINISHED"}

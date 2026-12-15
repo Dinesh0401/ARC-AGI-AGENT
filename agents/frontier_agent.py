@@ -60,9 +60,12 @@ class FrontierAgent(BaseAgent):
     def is_done(self, frames, latest_frame):
         return latest_frame.get("status") in ("WIN", "GAME_OVER")
 
+    def candidate_pool(self, obs, key):
+        return candidate_actions(obs, object_clicks=self.object_clicks)
+
     def choose_action(self, frames, latest_frame):
         key = observation_key(latest_frame)
-        actions = candidate_actions(latest_frame, object_clicks=self.object_clicks)
+        actions = self.candidate_pool(latest_frame, key)
         if not actions:
             return None
         if key not in self.available and len(self.available) >= self.max_states:

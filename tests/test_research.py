@@ -47,3 +47,30 @@ def test_research_experiment_runner(tmp_path):
     assert "RQ1_Perception_Impact" in rq_summary
     assert "RQ2_World_Model_Impact" in rq_summary
     assert (tmp_path / "research_questions_report.md").exists()
+
+
+def test_ablation_report_does_not_claim_module_effects(tmp_path):
+    runner = AblationStudyRunner(output_dir=tmp_path)
+    report = runner.generate_ablation_report({
+        "Random Baseline": {"win_rate_percent": 0.0, "episodes": []},
+        "Full Cognitive Agent": {"win_rate_percent": 10.0, "episodes": []},
+    })
+    assert "+10.0 pp" in report
+    assert "not evidence of individual module effects" in report
+    assert "single largest reduction" not in report
+    assert "half-width (steps)" in report
+
+
+def test_research_report_does_not_infer_causality(tmp_path, monkeypatch):
+    runner = ResearchExperimentRunner(output_dir=tmp_path)
+    monkeypatch.setattr(runner.ablation_runner, "run_ablation_study", lambda **kw: {
+        "Full Cognitive Agent": {"win_rate_percent": 0, "avg_steps": 9},
+        "Random Baseline": {"win_rate_percent": 25},
+        "w/o World Model": {"avg_steps": 4},
+    })
+    summary = runner.run_all_experiments()
+    assert all(item["answer"].startswith("Not established") for item in summary.values())
+    assert summary["RQ1_Perception_Impact"]["win_rate_delta"] == -25
+    report = runner.rq_report_path.read_text(encoding="utf-8")
+    assert "win_rate_delta: -25" in report
+    assert "Yes." not in report

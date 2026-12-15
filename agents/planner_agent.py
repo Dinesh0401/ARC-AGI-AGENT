@@ -4,6 +4,7 @@ from reasoning.goal_generator import GoalGenerator
 from planning import PlanningOrchestrator
 from reasoning.value_function import ValueFunction
 from learning.exploration import CuriosityExplorer
+from reasoning.counterfactual import rank_actions
 
 class PlannerAgent(BaseAgent):
     """Runs Beam Search and Rollouts to find optimal sequences of actions."""
@@ -20,6 +21,7 @@ class PlannerAgent(BaseAgent):
         self.planner = PlanningOrchestrator(world_model_transition, self.value_function)
         self.explorer = CuriosityExplorer(memory_agent.memory.episodic, hypothesis_agent.prediction_engine, hypothesis_agent.engine)
         
+        self.prediction_engine = hypothesis_agent.prediction_engine
         self.state_history = []
         self.recent_actions = []
         self.active_plan = None
@@ -64,6 +66,7 @@ class PlannerAgent(BaseAgent):
                 
         if not enable_search:
             self.active_plan = None
+        self.active_plan = None
         selected_action = None
         reasoning = []
         conf = 0.5
@@ -76,7 +79,7 @@ class PlannerAgent(BaseAgent):
             
             if self.active_plan and self.active_plan.actions:
                 conf = self.active_plan.confidence
-                if conf > 0.7:
+                if conf > 0.7 and self.active_plan.actions[0] in valid_actions:
                     selected_action = self.active_plan.actions[0]
                     reasoning.append(f"Beam search found optimal path for goal: '{top_goal.description}'")
                     reasoning.append(f"Expected reward: {getattr(self.active_plan, 'expected_reward', 0.0):.2f}")
@@ -95,6 +98,22 @@ class PlannerAgent(BaseAgent):
                 reasoning.append("Executing curiosity-driven exploration for novelty.")
                 reasoning.append(f"Selected action: {selected_action}")
                 
+        # Compare the proposed action with alternatives when a goal-search plan exists.
+        # The utility is a bounded proxy for agreement with the plan, not a reward forecast.
+        if enable_search and self.active_plan and self.active_plan.actions and selected_action == self.active_plan.actions[0]:
+            proposed = selected_action
+            predictions = {action: self.prediction_engine.evaluate_action(current_scene, action)
+                           for action in valid_actions}
+            ranked = rank_actions(current_scene, valid_actions,
+                                  lambda state, action: predictions[action],
+                                  lambda state: 0.0, risk_weight=1.0)
+            # Retain the plan unless its predicted uncertainty is high and an
+            # alternative is substantially less uncertain. Do not call it optimal.
+            if ranked and predictions[proposed].uncertainty > 0.8 and (
+                    predictions[proposed].uncertainty - ranked[0].uncertainty > 0.25):
+                selected_action = ranked[0].action
+                self.active_plan = None
+                reasoning.append("High-uncertainty plan deferred for a lower-uncertainty action.")
         self.recent_actions.append(selected_action)
         if len(self.recent_actions) > 10:
             self.recent_actions.pop(0)

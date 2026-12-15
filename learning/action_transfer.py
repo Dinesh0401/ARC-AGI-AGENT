@@ -21,6 +21,17 @@ class ActionEvidence:
                 self.revisions += 1
             self.counts.setdefault(action, Counter())[delta] += 1
 
+    def observe_deterministic(self, action, before, after, size, walls=()):
+        """Invalidate an action on any contradictory transition, even zero motion."""
+        prior = self.reliable_mapping().get(action)
+        if prior is not None:
+            candidate = (before[0] + prior[0], before[1] + prior[1])
+            expected = candidate if all(0 <= i < size for i in candidate) and candidate not in walls else before
+            if expected != after:
+                self.counts.pop(action, None)
+                self.revisions += 1
+        self.observe(action, before, after, revise=True)
+
     def reliable_mapping(self, minimum=2, threshold=0.8):
         result = {}
         for action, evidence in self.counts.items():
@@ -69,7 +80,10 @@ def run_episode(env, evidence, rng, use_plans=True, revise=False):
             action = rng.choice([a for a in actions if counts[a] == smallest])
         obs, _, _, _ = env.step(action)
         after, _ = positions(obs)
-        evidence.observe(action, before, after, revise=revise)
+        if revise:
+            evidence.observe_deterministic(action, before, after, len(obs['frame']))
+        else:
+            evidence.observe(action, before, after)
     return {"win": env.status == "WIN", "steps": env.current_step}
 
 

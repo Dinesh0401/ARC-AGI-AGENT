@@ -28,3 +28,21 @@ def test_deterministic_counterexample_resets_transferred_rule():
     assert "A" not in mem.reliable_mapping()
     mem.observe("A", (0, 0), (1, 0), revise=True)
     assert mem.reliable_mapping()["A"] == (1, 0)
+
+
+def test_blocked_transition_can_falsify_a_stale_rule():
+    mem = ActionEvidence()
+    for _ in range(20):
+        mem.observe("A", (0, 0), (0, 1))
+    # Old rule predicts motion, but new rule is blocked at this boundary.
+    mem.observe_deterministic("A", (0, 0), (0, 0), 5)
+    assert "A" not in mem.reliable_mapping()
+    assert mem.revisions == 1
+
+def test_wall_collision_does_not_falsify_correct_rule():
+    mem = ActionEvidence()
+    for _ in range(2):
+        mem.observe("A", (0, 0), (0, 1))
+    mem.observe_deterministic("A", (0, 0), (0, 0), 5, {(0, 1)})
+    assert mem.reliable_mapping()["A"] == (0, 1)
+    assert mem.revisions == 0

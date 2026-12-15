@@ -26,7 +26,9 @@ class NavigationMemory:
         if self.previous is not None:
             before, action = self.previous
             after, _ = positions(obs)
-            self.evidence.observe(action, before, after, revise=True)
+            frame = obs['frame']
+            walls = {(r,c) for r,row in enumerate(frame) for c,v in enumerate(row) if v == 4}
+            self.evidence.observe_deterministic(action, before, after, len(frame), walls)
             self.previous = None
 
     def suggest(self, obs):

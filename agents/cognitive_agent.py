@@ -79,6 +79,12 @@ class CognitiveAgent(BaseAgentInterface):
         
         # Sequential Agent Execution
         self.perception_agent.run()
+        previous_scene = self.blackboard.observations.get('last_scene')
+        previous_action = self.blackboard.plans.get('selected_action')
+        current_scene = self.blackboard.observations.get('current_scene')
+        if self.enable_memory and previous_scene is not None and current_scene is not None and previous_action is not None:
+            reward = self.history.records[-1].reward if self.history.records else 0.0
+            self.memory.episodic.add_experience(previous_scene, previous_action, reward, current_scene)
         if not self.enable_memory:
             # Keep only current-observation memory required by downstream interfaces.
             self.memory_agent.reset()

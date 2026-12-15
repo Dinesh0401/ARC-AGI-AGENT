@@ -33,7 +33,9 @@ class CuriosityExplorer:
                 pred = self.prediction_engine.evaluate_action(state, action_str)
                 if pred and hasattr(pred, 'predicted_state'):
                     predicted_state = pred.predicted_state
-                if hasattr(self.prediction_engine, 'get_uncertainty'):
+                if hasattr(pred, 'uncertainty'):
+                    uncertainty = pred.uncertainty
+                elif hasattr(self.prediction_engine, 'get_uncertainty'):
                     uncertainty = self.prediction_engine.get_uncertainty(state, action_str)
             except Exception:
                 pass
@@ -72,10 +74,10 @@ class CuriosityExplorer:
                     penalty -= 5.0
                     
             # Deep loop penalty (has this predicted state been visited recently?)
-            if hasattr(self.memory, 'get_recent_states'):
+            if hasattr(self.memory, "get_recent_states") and hasattr(self.memory, "state_key"):
                 recent_hashes = self.memory.get_recent_states(limit=5)
                 # Compute hash of predicted_state
-                pred_hash = "|".join(sorted(f"{oid}:{obj.color}:{obj.centroid}" for oid, obj in predicted_state.objects.items()))
+                pred_hash = self.memory.state_key(predicted_state)
                 if pred_hash in recent_hashes:
                     penalty -= 10.0
                     

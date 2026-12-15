@@ -1,3 +1,4 @@
+import hashlib
 from typing import List, Dict, Any, Tuple
 from perception.scene_graph import SceneGraph
 
@@ -8,7 +9,7 @@ class EpisodicMemory:
         # Format: list of (SceneGraph, action, reward, next_SceneGraph)
         self.episodes: List[Tuple[SceneGraph, Any, float, SceneGraph]] = []
         # Track visit frequencies of state hashes
-        self.visit_counts: Dict[int, int] = {}
+        self.visit_counts: Dict[str, int] = {}
         # Track physically visited grid coordinates (tiles)
         self.visited_tiles: set[Tuple[int, int]] = set()
         
@@ -17,20 +18,23 @@ class EpisodicMemory:
         pixel_tuples = []
         for obj in state.objects.values():
             pixel_tuples.append(f"{obj.color}:{tuple(sorted(obj.pixels))}")
-        return str(hash(tuple(sorted(pixel_tuples))))
+        return hashlib.sha256(repr(sorted(pixel_tuples)).encode()).hexdigest()
         
     def add_experience(self, state: SceneGraph, action: Any, reward: float, next_state: SceneGraph):
         """Record a single frame transition."""
         self.episodes.append((state, action, reward, next_state))
         
-        # Track visit counts
-        state_hash = self._hash_state(state)
+        # Count arrivals, not departures, including terminal states.
+        state_hash = self._hash_state(next_state)
         self.visit_counts[state_hash] = self.visit_counts.get(state_hash, 0) + 1
         
     def get_visit_count(self, state: SceneGraph) -> int:
         """Get how many times a state has been visited."""
         return self.visit_counts.get(self._hash_state(state), 0)
         
+    def state_key(self, state: SceneGraph) -> str:
+        return self._hash_state(state)
+
     def get_recent(self, n: int = 5) -> List[Tuple[SceneGraph, Any, float, SceneGraph]]:
         """Retrieve the n most recent experiences."""
         return self.episodes[-n:]

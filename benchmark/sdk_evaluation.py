@@ -4,6 +4,17 @@ import json
 from pathlib import Path
 
 
+def normalize_action_name(action):
+    name = getattr(action, "name", str(action).split(".")[-1])
+    if name.isdigit():
+        number = int(name)
+        if number == 0:
+            return "RESET"
+        if 1 <= number <= 7:
+            return f"ACTION{number}"
+    return name
+
+
 def normalize_observation(obs):
     if obs is None:
         raise RuntimeError("SDK returned no observation")
@@ -17,7 +28,7 @@ def normalize_observation(obs):
     if frame is None:
         raise ValueError("observation has no grid")
     data["frame"] = frame.tolist() if hasattr(frame, "tolist") else frame
-    data["available_actions"] = [getattr(a, "name", str(a).split(".")[-1])
+    data["available_actions"] = [normalize_action_name(a)
                                  for a in data.get("available_actions", [])]
     status = data.get("status", data.get("state", "NOT_FINISHED"))
     data["status"] = getattr(status, "name", str(status).split(".")[-1])
@@ -68,6 +79,9 @@ def main():
     except ImportError as exc:
         raise SystemExit("Install the optional ARC SDK before running this evaluator.") from exc
     from agents.cognitive_agent import CognitiveAgent
+    # Avoid printing SDK informational messages that can contain anonymous keys.
+    import logging
+    logging.getLogger("arc_agi").setLevel(logging.WARNING)
     arcade = arc_agi.Arcade()
     def encode(action):
         if isinstance(action, tuple):

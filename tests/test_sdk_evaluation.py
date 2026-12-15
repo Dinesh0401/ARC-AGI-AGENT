@@ -23,3 +23,8 @@ def test_normalizes_enum_like_actions():
                           state=SimpleNamespace(name="WIN"))
     assert normalize_observation(obs)["available_actions"] == ["ACTION1"]
     assert normalize_observation(obs)["status"] == "WIN"
+
+
+def test_numeric_sdk_action_ids_are_normalized():
+    obs = {"frame": [[1]], "available_actions": [0, 1, 2, "3", 6, 7]}
+    assert normalize_observation(obs)["available_actions"] == ["RESET", "ACTION1", "ACTION2", "ACTION3", "ACTION6", "ACTION7"]

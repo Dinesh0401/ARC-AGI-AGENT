@@ -1,5 +1,6 @@
 """Optional SDK-backed evaluation. No local mock is substituted for an SDK game."""
 import argparse
+import sys
 import json
 import numpy as np
 from numbers import Integral
@@ -126,6 +127,7 @@ def main():
             return getattr(GameAction, name), {"x": x, "y": y}
         return getattr(GameAction, action), None
     rows = []
+    errors = 0
     policies = args.policy or (["adaptive"] if args.adaptive else ["cognitive"])
     for game in args.game:
         for policy in policies:
@@ -135,15 +137,23 @@ def main():
                 agent = RandomAgent(seed=args.seed)
             else:
                 agent = CognitiveAgent(seed=args.seed, trace_file=None, adaptive_planning=policy == "adaptive")
-            env = arcade.make(game, render_mode=None)
-            outcome = run_sdk_game(agent, env, encode, args.budget)
-            rows.append({"game": game, "policy": policy, **outcome})
+            try:
+                env = arcade.make(game, render_mode=None)
+                outcome = run_sdk_game(agent, env, encode, args.budget)
+                rows.append({"game": game, "policy": policy, **outcome})
+            except Exception as exc:
+                # Keep completed runs, avoid logging credentials embedded in exception messages.
+                errors += 1
+                rows.append({"game": game, "policy": policy, "termination": "runtime_error",
+                             "error_type": type(exc).__name__, "sdk_win": None})
     report = {"source": "arc_sdk", "official_arc_score": False,
               "note": "SDK terminal outcomes; not an official aggregate scorecard.",
-              "budget": args.budget, "seed": args.seed, "games": rows}
+              "budget": args.budget, "seed": args.seed, "runtime_errors": errors, "games": rows}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
+    if errors:
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()

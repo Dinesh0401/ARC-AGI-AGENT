@@ -5,6 +5,8 @@ on:
     paths:
       - ".github/workflows/arc-sdk-experiment.yml"
       - "benchmark/sdk_evaluation.py"
+      - "agents/frontier_agent.py"
+      - "integration/observation.py"
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +25,7 @@ jobs:
           OPERATION_MODE: NORMAL
         run: python -m benchmark.sdk_evaluation --game ls20 --game ft09 --budget 40 --policy random --policy adaptive --policy frontier --output results/sdk_run.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: sdk-outcomes
           path: results/sdk_run.json

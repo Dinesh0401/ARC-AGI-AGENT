@@ -22,3 +22,12 @@ def test_clicks_are_bounded_and_valid():
     actions = candidate_actions({"frame": [[0]*7]*3, "available_actions": ["RESET", "ACTION6"]})
     assert 1 <= len(actions) <= 16
     assert all(a[0] == "ACTION6" and 0 <= a[1] < 7 and 0 <= a[2] < 3 for a in actions)
+
+
+def test_frontier_memory_respects_state_cap():
+    agent = FrontierAgent(max_states=2)
+    for n in range(12):
+        agent.choose_action([], obs(n))
+    assert len(agent.available) <= 2
+    assert all(k[0] in agent.available for k in agent.attempts)
+    assert all(k[0] in agent.available and set(outcomes) <= set(agent.available) for k, outcomes in agent.edges.items())

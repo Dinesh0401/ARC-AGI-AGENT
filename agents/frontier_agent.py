@@ -39,6 +39,8 @@ class FrontierAgent(BaseAgent):
     """Explore untried actions, then navigate observed transitions to a frontier."""
     def __init__(self, seed=42, name="FrontierAgent", max_states=5000):
         super().__init__(name)
+        if max_states < 1:
+            raise ValueError('max_states must be positive')
         self.seed, self.max_states = seed, max_states
         self.reset()
 
@@ -58,11 +60,18 @@ class FrontierAgent(BaseAgent):
         actions = candidate_actions(latest_frame)
         if not actions:
             return None
+        if key not in self.available and len(self.available) >= self.max_states:
+            evicted = next(iter(self.available))
+            del self.available[evicted]
+            self.attempts = Counter({k: n for k, n in self.attempts.items() if k[0] != evicted})
+            for edge in list(self.edges):
+                if edge[0] == evicted or evicted in self.edges[edge]:
+                    del self.edges[edge]
+        self.available[key] = actions
         if self.previous is not None:
             source, action = self.previous
-            self.edges.setdefault((source, action), Counter())[key] += 1
-        if key in self.available or len(self.available) < self.max_states:
-            self.available[key] = actions
+            if source in self.available:
+                self.edges.setdefault((source, action), Counter())[key] += 1
         fresh = [a for a in actions if not self.attempts[(key, a)]]
         if fresh:
             chosen = self.rng.choice(fresh)

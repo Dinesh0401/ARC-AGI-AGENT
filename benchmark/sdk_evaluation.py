@@ -59,6 +59,7 @@ def main():
     parser.add_argument("--game", action="append", required=True)
     parser.add_argument("--budget", type=int, default=100)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--adaptive", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -75,7 +76,7 @@ def main():
         return getattr(GameAction, action), None
     rows = []
     for game in args.game:
-        agent = CognitiveAgent(seed=args.seed, trace_file=None)
+        agent = CognitiveAgent(seed=args.seed, trace_file=None, adaptive_planning=args.adaptive)
         env = arcade.make(game, render_mode=None)
         rows.append({"game": game, **run_sdk_game(agent, env, encode, args.budget)})
     report = {"source": "arc_sdk", "official_arc_score": False,
